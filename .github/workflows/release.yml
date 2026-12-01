@@ -1,0 +1,100 @@
+name: Release Installers
+
+# Manual dispatch only for now:
+# - Prevents automatic tag pushes (e.g. v1.0.0) from overwriting locally built
+#   macOS 26 SDK (native Liquid Glass) release artifacts.
+# - Windows build job will be re-enabled once the Windows version is finalized.
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Release version (e.g. 1.0.0)"
+        required: true
+        default: "1.0.0"
+      publish_release:
+        description: "Also create/update GitHub Release for tag v<version>"
+        type: boolean
+        required: false
+        default: false
+
+permissions:
+  contents: write
+
+jobs:
+  build-macos:
+    name: Build macOS Universal (.dmg & .zip)
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Select latest available Xcode
+        run: |
+          LATEST_XCODE=$(ls -d /Applications/Xcode*.app 2>/dev/null | sort -V | tail -n 1 || true)
+          if [ -n "$LATEST_XCODE" ]; then
+            sudo xcode-select -s "$LATEST_XCODE"
+          fi
+          swiftc --version
+
+      - name: Resolve Version
+        id: ver
+        run: |
+          V="${{ inputs.version || '1.0.0' }}"
+          echo "version=$V" >> "$GITHUB_OUTPUT"
+
+      - name: Run Unit & Sandbox Tests
+        run: |
+          bash ./tests/scripts-test.sh
+          swiftc -O -parse-as-library -warnings-as-errors -target "$(uname -m)-apple-macos14.0" \
+            ./app/Models.swift ./app/NetworkProbes.swift ./app/LocalAudit.swift ./app/GlassTheme.swift \
+            ./tests/MonitorModelTests.swift \
+            -framework SwiftUI -framework AppKit -framework Network \
+            -o /tmp/cli-monitor-tests
+          /tmp/cli-monitor-tests
+
+      - name: Package macOS Universal DMG & ZIP
+        run: APP_VERSION="${{ steps.ver.outputs.version }}" bash ./scripts/package-dmg.sh ./dist
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-macos
+          path: ./dist/*
+
+  publish-release:
+    name: Publish GitHub Release
+    needs: [build-macos]
+    if: ${{ inputs.publish_release == true }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: ./artifacts
+          merge-multiple: true
+
+      - name: Build Checksum Summary
+        run: |
+          {
+            echo "### 📦 Download Installers / 安装包下载"
+            echo ""
+            echo "| Platform | Package | Target OS |"
+            echo "|---|---|---|"
+            echo "| **macOS Installer** | \`CCMonitor-v${{ inputs.version }}-macOS-Universal.dmg\` | macOS 14 Sonoma / 15 Sequoia / 26 Tahoe (Apple Silicon & Intel Universal) |"
+            echo "| **macOS Portable** | \`CCMonitor-v${{ inputs.version }}-macOS-Universal.zip\` | macOS 14 / 15 / 26+ (Native Liquid Glass on macOS 26) |"
+            echo ""
+            echo "> Windows x64 version is currently under active development and coming soon."
+            echo ""
+            echo "### 🔐 SHA-256 Checksums"
+            echo "\`\`\`text"
+            cat ./artifacts/*.sha256
+            echo "\`\`\`"
+          } > ./release-header.md
+
+      - name: Create GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v${{ inputs.version }}
+          body_path: ./release-header.md
+          generate_release_notes: true
+          files: |
+            ./artifacts/*.dmg
+            ./artifacts/*.zip
+            ./artifacts/*.sha256

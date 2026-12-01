@@ -1,0 +1,24 @@
+# macOS
+.DS_Store
+build/
+dist/
+*.dmg
+*.pkg
+*.zip
+*.sha256
+
+# Python
+__pycache__/
+*.py[cod]
+
+# .NET / Windows build outputs
+windows/bin/
+windows/obj/
+windows/publish/
+windows/Output/
+windows/SetupWizard/bin/
+windows/SetupWizard/obj/
+windows/SetupWizard/publish/
+windows/SetupWizard/payload.gz
+*.user
+*.suo

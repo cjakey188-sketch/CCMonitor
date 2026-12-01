@@ -1,0 +1,46 @@
+name: CI
+
+on:
+  push:
+    branches: [main, master]
+  pull_request:
+
+jobs:
+  verify-macos:
+    name: macOS Tests & Universal Build
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Select latest available Xcode
+        run: |
+          LATEST_XCODE=$(ls -d /Applications/Xcode*.app 2>/dev/null | sort -V | tail -n 1 || true)
+          if [ -n "$LATEST_XCODE" ]; then
+            sudo xcode-select -s "$LATEST_XCODE"
+          fi
+          swiftc --version
+
+      - name: Run isolated script tests
+        run: bash ./tests/scripts-test.sh
+
+      - name: Run Swift model unit tests
+        run: |
+          swiftc -O -parse-as-library -warnings-as-errors -target "$(uname -m)-apple-macos14.0" \
+            ./app/Models.swift \
+            ./app/NetworkProbes.swift \
+            ./app/LocalAudit.swift \
+            ./app/GlassTheme.swift \
+            ./tests/MonitorModelTests.swift \
+            -framework SwiftUI -framework AppKit -framework Network \
+            -o /tmp/cli-monitor-tests
+          /tmp/cli-monitor-tests
+
+      - name: Package macOS Universal DMG & ZIP
+        run: APP_VERSION="0.0.0-ci" bash ./scripts/package-dmg.sh ./dist
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: macos-installers
+          path: ./dist/*
+
+  # Windows verification job will be re-enabled once the Windows client is ready.
