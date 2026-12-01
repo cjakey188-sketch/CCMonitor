@@ -296,7 +296,7 @@ private struct ShowcaseProductShot: View {
                                 .foregroundStyle(.white)
                             StatusTag(text: "环境安全", level: .ok)
                         }
-                        Text("触发：实时哨兵巡检 · 15s 零流量心跳巡检中 · 隐私打码已开启")
+                        Text("实时哨兵巡检 · 14:32:08 · 哨兵运行中")
                             .font(.system(size: 10.5))
                             .foregroundStyle(.white.opacity(0.62))
                     }
@@ -323,23 +323,23 @@ private struct ShowcaseProductShot: View {
                 VStack(spacing: 12) {
                     // 第 1 排：三出口并排英雄卡
                     HStack(spacing: 12) {
-                        heroCard(title: "中国出口 IPv4", icon: "network", flag: "🇨🇳", ip: "114.114.*.*", geo: "中国 · 上海 · 中国电信直连分流", emphasized: false)
+                        heroCard(title: "中国出口 IPv4", icon: "network", flag: "🇨🇳", ip: "114.114.*.*", geo: "中国 · 上海 · 中国电信", emphasized: false)
                         heroCard(title: "Cloudflare 出口 IP", icon: "cloud.fill", flag: "🇺🇸", ip: "198.51.*.*", geo: "美国 · 加利福尼亚 · 洛杉矶 · AT&T", emphasized: false)
                         heroCard(title: "Claude AI 出口 IP", icon: "sparkles", flag: "🇺🇸", ip: "198.51.*.*", geo: "美国 · 加利福尼亚 · 洛杉矶 · AT&T Internet", emphasized: true)
                     }
                     .fixedSize(horizontal: false, vertical: true)
 
-                    // 第 2 排：信任评分 + IP 属性 + 安全检测
+                    // 第 2 排：信任评分 + 出口 IP 属性 + IP 安全检测
                     HStack(spacing: 12) {
                         card {
-                            CardSectionHeader("Claude AI 信任评分 (Trust Score)", icon: "gauge.with.dots.needle.67percent")
+                            CardSectionHeader("信任评分", icon: "gauge.with.dots.needle.67percent")
                             HStack(alignment: .firstTextBaseline, spacing: 8) {
                                 Text("97")
                                     .font(.system(size: 34, weight: .heavy, design: .rounded))
                                     .foregroundStyle(Color(red: 0.16, green: 0.82, blue: 0.46))
                                 StatusTag(text: "极度纯净", level: .ok)
                             }
-                            Text("该 IP 信誉极好 · 原生家庭住宅宽带")
+                            Text("该 IP 信誉极好")
                                 .font(.system(size: 11.5))
                                 .foregroundStyle(.white.opacity(0.65))
                             ZStack(alignment: .leading) {
@@ -354,17 +354,17 @@ private struct ShowcaseProductShot: View {
                             .padding(.vertical, 3)
                             Spacer(minLength: 0)
                             MetricRow(label: "Claude 支持地区") {
-                                StatusTag(text: "正常支持 (US)", level: .ok)
+                                StatusTag(text: "支持 (US)", level: .ok)
                             }
                         }
 
                         card {
-                            CardSectionHeader("Claude AI 出口 IP 属性", icon: "building.2.crop.circle")
+                            CardSectionHeader("出口 IP 属性", icon: "building.2.crop.circle")
                             MetricRow(label: "国家 / 地区") { Text("🇺🇸 美国").font(.system(size: 12, weight: .medium)) }
                             MetricRow(label: "城市") { Text("California · Los Angeles").font(.system(size: 12, weight: .medium)) }
                             MetricRow(label: "IP 属性") {
                                 HStack(spacing: 4) {
-                                    StatusTag(text: "家庭住宅 IP", level: .ok)
+                                    StatusTag(text: "住宅 IP", level: .ok)
                                     Text("(ISP)").font(.system(size: 11)).foregroundStyle(.secondary)
                                 }
                             }
@@ -373,72 +373,72 @@ private struct ShowcaseProductShot: View {
                         }
 
                         card {
-                            CardSectionHeader("Claude AI 出口 IP 安全检测", icon: "lock.shield")
-                            MetricRow(label: "VPN") { StatusTag(text: "未检测到", level: .ok) }
-                            MetricRow(label: "代理 (Proxy)") { StatusTag(text: "未检测到", level: .ok) }
-                            MetricRow(label: "Tor 节点") { StatusTag(text: "未检测到", level: .ok) }
-                            MetricRow(label: "机器人 (Crawler)") { StatusTag(text: "否", level: .ok) }
-                            MetricRow(label: "历史滥用记录") { StatusTag(text: "无记录", level: .ok) }
+                            CardSectionHeader("IP 安全检测", icon: "lock.shield")
+                            MetricRow(label: "VPN") { StatusTag(text: "否", level: .ok) }
+                            MetricRow(label: "代理") { StatusTag(text: "否", level: .ok) }
+                            MetricRow(label: "Tor") { StatusTag(text: "否", level: .ok) }
+                            MetricRow(label: "爬虫") { StatusTag(text: "否", level: .ok) }
+                            MetricRow(label: "滥用记录") { StatusTag(text: "无", level: .ok) }
                         }
                     }
                     .fixedSize(horizontal: false, vertical: true)
 
-                    // 第 3 排：可用性延迟 + DNS 泄露 + WebRTC UDP 泄露
+                    // 第 3 排：服务延迟 + DNS 泄露 + WebRTC / UDP 泄露
                     HStack(spacing: 12) {
                         card {
-                            CardSectionHeader("Claude 可用性与延迟", icon: "bolt.horizontal.circle")
+                            CardSectionHeader("服务延迟", icon: "bolt.horizontal.circle")
                             latencyRow("api.anthropic.com", ms: 148)
                             latencyRow("claude.ai", ms: 162)
                             latencyRow("anthropic.com", ms: 155)
                         }
 
                         card {
-                            CardSectionHeader("DNS 泄露检测", icon: "magnifyingglass.circle")
+                            CardSectionHeader("DNS 泄露", icon: "magnifyingglass.circle")
                             MetricRow(label: "状态") { StatusTag(text: "未检测到泄露", level: .ok) }
-                            MetricRow(label: "隧道 Fake-IP") { StatusTag(text: "已接管 (198.18.*)", level: .ok) }
-                            MetricRow(label: "DNS 出口 IP") { Text(verbatim: "🇺🇸 198.51.*.*").font(.system(size: 12, design: .monospaced)) }
-                            MetricRow(label: "解析服务商") { Text("Cloudflare DoH (Tunnel)").font(.system(size: 11.5)).foregroundStyle(.secondary) }
+                            MetricRow(label: "Fake-IP") { StatusTag(text: "正常 (198.18.*)", level: .ok) }
+                            MetricRow(label: "DNS 出口") { Text(verbatim: "🇺🇸 198.51.*.*").font(.system(size: 12, design: .monospaced)) }
+                            MetricRow(label: "解析商") { Text("Cloudflare DoH").font(.system(size: 11.5)).foregroundStyle(.secondary) }
                         }
 
                         card {
-                            CardSectionHeader("WebRTC / UDP 泄露检测", icon: "dot.radiowaves.left.and.right")
+                            CardSectionHeader("WebRTC / UDP 泄露", icon: "dot.radiowaves.left.and.right")
                             MetricRow(label: "状态") { StatusTag(text: "未检测到泄露", level: .ok) }
-                            MetricRow(label: "UDP 出口 IP") { Text(verbatim: "198.51.*.*").font(.system(size: 12, design: .monospaced)) }
-                            MetricRow(label: "结论") { Text("STUN 4 节点交叉验证与 Claude 出口一致").font(.system(size: 11.5)).foregroundStyle(.secondary) }
+                            MetricRow(label: "UDP 出口") { Text(verbatim: "198.51.*.*").font(.system(size: 12, design: .monospaced)) }
+                            MetricRow(label: "说明") { Text("UDP 出口与 Claude 出口一致").font(.system(size: 11.5)).foregroundStyle(.secondary) }
                         }
                     }
                     .fixedSize(horizontal: false, vertical: true)
 
-                    // 第 4 排：本地 Claude Code CLI 体检 + 本机防漏与环境一致性
+                    // 第 4 排：Claude Code CLI + 本机环境
                     HStack(spacing: 12) {
                         card {
-                            CardSectionHeader("本地 Claude Code CLI 专项体检", icon: "terminal.fill")
-                            MetricRow(label: "CLI 二进制与版本") { StatusTag(text: "2.1.12 (Claude Code)", level: .ok) }
-                            MetricRow(label: "安装方式与路径") { Text("native · ~/.local/bin/claude").font(.system(size: 11.5, design: .monospaced)).foregroundStyle(.secondary) }
-                            MetricRow(label: "多渠道安装冲突") { StatusTag(text: "单一来源无冲突", level: .ok) }
-                            MetricRow(label: "账号登录与联网闸门") {
+                            CardSectionHeader("Claude Code CLI", icon: "terminal.fill")
+                            MetricRow(label: "版本") { StatusTag(text: "2.1.12 (Claude Code)", level: .ok) }
+                            MetricRow(label: "路径") { Text("native · ~/.local/bin/claude").font(.system(size: 11.5, design: .monospaced)).foregroundStyle(.secondary) }
+                            MetricRow(label: "多版本冲突") { StatusTag(text: "无冲突", level: .ok) }
+                            MetricRow(label: "登录态与进程") {
                                 HStack(spacing: 6) {
                                     StatusTag(text: "已登录", level: .ok)
-                                    StatusTag(text: "允许联网 · 活跃 1 个", level: .ok)
+                                    StatusTag(text: "允许联网 · 1 个运行中", level: .ok)
                                 }
                             }
                             MetricRow(label: "userID / machineID") { Text("a8f3920c…81e4d2 · f4190bc8…ef7721").font(.system(size: 11, design: .monospaced)).foregroundStyle(.secondary) }
-                            MetricRow(label: "环境变量覆盖审计") { StatusTag(text: "无覆盖 · 纯净走系统隧道", level: .ok) }
+                            MetricRow(label: "环境变量覆盖") { StatusTag(text: "无覆盖", level: .ok) }
                         }
 
                         card {
-                            CardSectionHeader("macOS / Windows 本机防漏与一致性", icon: "desktopcomputer")
-                            MetricRow(label: "代理内核 & TUN 网卡") {
+                            CardSectionHeader("本机环境", icon: "desktopcomputer")
+                            MetricRow(label: "代理内核 & TUN") {
                                 HStack(spacing: 6) {
                                     StatusTag(text: "Clash Verge 运行中", level: .ok)
-                                    StatusTag(text: "TUN 在线 (198.18.*)", level: .ok)
+                                    StatusTag(text: "在线 (198.18.*)", level: .ok)
                                 }
                             }
-                            MetricRow(label: "置顶路由与 STUN 规则") { StatusTag(text: "Claude 域名与 STUN 端口均已置顶", level: .ok) }
-                            MetricRow(label: "内置 Clash 黄金标准方案") { StatusTag(text: "6 / 6 支柱已完整启用", level: .ok) }
-                            MetricRow(label: "时区与出口一致性") { StatusTag(text: "时区一致 (America/Los_Angeles)", level: .ok) }
-                            MetricRow(label: "浏览器语言 (网页 / OAuth)") { StatusTag(text: "语言一致 (EN) · Chrome: en-US", level: .ok) }
-                            MetricRow(label: "Wi-Fi IPv6 旁路防护") { StatusTag(text: "已关闭 IPv6", level: .ok) }
+                            MetricRow(label: "置顶与 STUN 规则") { StatusTag(text: "Claude 域名与 STUN 端口均已置顶", level: .ok) }
+                            MetricRow(label: "Clash 分流方案") { StatusTag(text: "6 / 6 正常", level: .ok) }
+                            MetricRow(label: "时区") { StatusTag(text: "时区一致 (America/Los_Angeles)", level: .ok) }
+                            MetricRow(label: "浏览器语言") { StatusTag(text: "语言一致 (EN) · Chrome", level: .ok) }
+                            MetricRow(label: "Wi-Fi IPv6") { StatusTag(text: "已关闭", level: .ok) }
                         }
                     }
                     .fixedSize(horizontal: false, vertical: true)
