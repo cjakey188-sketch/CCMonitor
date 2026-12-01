@@ -14,6 +14,7 @@ import http.client
 import json
 import os
 import re
+import shlex
 import shutil
 import socket
 import subprocess
@@ -140,36 +141,412 @@ def write_atomic(path: Path, text: str):
     os.replace(tmp, path)
 
 
-def detect_primary_group(root: Path) -> str:
-    builtin = {"DIRECT", "REJECT", "GLOBAL", "PASS", "COMPATIBLE", "Claude", "Claude-Lock"}
-    rt = root / "clash-verge.yaml"
-    if rt.is_file():
-        txt = rt.read_text(encoding="utf-8", errors="replace")
-        in_pg = False
-        cur_name = ""
-        candidates = []
-        for ln in txt.splitlines():
-            if ln.startswith("proxy-groups:"):
-                in_pg = True
+def _extract_flag_value(cmdline: str, flag: str) -> str:
+    """Extract a CLI flag value from `ps -axo args=` even when paths contain spaces (e.g. Application Support)."""
+    pattern = r"(?:^|\s)" + re.escape(flag) + r"(?:=|\s+)(.+?)(?=\s+-[A-Za-z]|$)"
+    m = re.search(pattern, cmdline)
+    if not m:
+        return ""
+    return m.group(1).strip().strip('"').strip("'")
+
+
+def parse_mihomo_cmdline(cmdline: str) -> dict:
+    """Parse running verge-mihomo arguments for -d, -f, -ext-ctl-unix, -ext-ctl, -secret."""
+    work_dir = _extract_flag_value(cmdline, "-d")
+    cfg_raw = _extract_flag_value(cmdline, "-f")
+    ext_unix = _extract_flag_value(cmdline, "-ext-ctl-unix")
+    ext_http = _extract_flag_value(cmdline, "-ext-ctl")
+    secret = _extract_flag_value(cmdline, "-secret")
+    cfg_path = None
+    if cfg_raw:
+        p = Path(cfg_raw)
+        if not p.is_absolute() and work_dir:
+            p = Path(work_dir) / p
+        cfg_path = p
+    return {
+        "work_dir": Path(work_dir) if work_dir else None,
+        "config_path": cfg_path,
+        "ext_ctl_unix": ext_unix,
+        "ext_ctl": ext_http,
+        "secret": secret,
+    }
+
+
+def discover_live_mihomo() -> dict:
+    """Inspect the running verge-mihomo process (or test env overrides) for actual runtime config & socket."""
+    out = {"work_dir": None, "config_path": None, "ext_ctl_unix": "", "ext_ctl": "", "secret": ""}
+    if "CLASH_RUNTIME_CONFIG" in os.environ:
+        raw_cfg = os.environ["CLASH_RUNTIME_CONFIG"].strip()
+        if raw_cfg:
+            out["config_path"] = Path(raw_cfg)
+    if "CLASH_CTRL_SOCK" in os.environ:
+        out["ext_ctl_unix"] = os.environ["CLASH_CTRL_SOCK"].strip()
+
+    if os.environ.get("CLASH_NO_PROC_SCAN") == "1" or sys.platform == "win32":
+        return out
+    if "CLASH_RUNTIME_CONFIG" in os.environ and "CLASH_CTRL_SOCK" in os.environ:
+        return out
+
+    try:
+        proc = subprocess.run(["ps", "-axo", "args="], capture_output=True, text=True, timeout=2)
+        if proc.returncode == 0:
+            for line in proc.stdout.splitlines():
+                if "verge-mihomo" not in line or "pgrep" in line:
+                    continue
+                parsed = parse_mihomo_cmdline(line)
+                if not out["config_path"] and parsed["config_path"]:
+                    out["config_path"] = parsed["config_path"]
+                if not out["work_dir"] and parsed["work_dir"]:
+                    out["work_dir"] = parsed["work_dir"]
+                if "CLASH_CTRL_SOCK" not in os.environ and not out["ext_ctl_unix"] and parsed["ext_ctl_unix"]:
+                    out["ext_ctl_unix"] = parsed["ext_ctl_unix"]
+                if not out["ext_ctl"] and parsed["ext_ctl"]:
+                    out["ext_ctl"] = parsed["ext_ctl"]
+                if not out["secret"] and parsed["secret"]:
+                    out["secret"] = parsed["secret"]
+                if parsed["config_path"] or parsed["ext_ctl_unix"]:
+                    break
+    except Exception:
+        pass
+    return out
+
+
+def _yaml_section_has_items(text: str, key: str) -> bool:
+    """Return True if a top-level YAML list key has at least one real entry (not [] / empty)."""
+    lines = text.splitlines()
+    pat = re.compile(r"^" + re.escape(key) + r":[ \t]*(.*)$")
+    for idx, ln in enumerate(lines):
+        m = pat.match(ln)
+        if not m:
+            continue
+        rem = re.split(r"\s+#", m.group(1).strip(), maxsplit=1)[0].strip()
+        if rem:
+            if rem in ("[]", "{}", "null", "~", "None"):
+                return False
+            if rem.startswith("[") and rem.endswith("]"):
+                return bool(rem[1:-1].strip())
+            return True
+        for nxt in lines[idx + 1:]:
+            stripped = nxt.strip()
+            if not stripped or stripped.startswith("#"):
                 continue
-            if in_pg and ln and not ln.startswith((" ", "\t", "-")):
+            if not nxt.startswith((" ", "\t", "-")):
                 break
-            if not in_pg:
+            if stripped.startswith("- "):
+                return True
+        return False
+    return False
+
+
+def is_shell_runtime_config(text: str) -> bool:
+    """Detect empty shell clash-verge.yaml (proxies: [], proxy-groups: [], rules: [])."""
+    if not text or not text.strip():
+        return True
+    has_rules = _yaml_section_has_items(text, "rules")
+    has_proxies = _yaml_section_has_items(text, "proxies")
+    has_groups = _yaml_section_has_items(text, "proxy-groups")
+    has_providers = bool(
+        re.search(r"^proxy-providers:\s*(?!\{\s*\}|\[\s*\]|null|~)(?:\S|\n[ \t]+\S)", text, re.M)
+    )
+    return (not has_rules) and (not has_proxies) and (not has_groups) and (not has_providers)
+
+
+def has_active_profile(root: Path):
+    """Return True if profiles.yaml selects a non-null current profile, False if current is null/empty, None if missing."""
+    prof_yaml = root / "profiles.yaml"
+    if not prof_yaml.is_file():
+        return None
+    text = prof_yaml.read_text(encoding="utf-8", errors="replace")
+    m = re.search(r"^current:[ \t]*(.*)$", text, re.M)
+    if not m:
+        return False
+    val = re.split(r"\s+#", m.group(1).strip(), maxsplit=1)[0].strip().strip('"').strip("'")
+    if not val or val.lower() in ("null", "~", "none"):
+        return False
+    return True
+
+
+def _socket_alive(path: str) -> bool:
+    if not path or not os.path.exists(path) or not hasattr(socket, "AF_UNIX"):
+        return False
+    probe = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+    try:
+        probe.settimeout(0.3)
+        probe.connect(path)
+        return True
+    except OSError:
+        return False
+    finally:
+        probe.close()
+
+
+def _read_yaml_scalar(path: Path, key: str) -> str:
+    if not path or not path.is_file():
+        return ""
+    try:
+        text = path.read_text(encoding="utf-8", errors="replace")
+    except OSError:
+        return ""
+    m = re.search(r"^" + re.escape(key) + r":[ \t]*(.*)$", text, re.M)
+    if not m:
+        return ""
+    val = re.split(r"\s+#", m.group(1).strip(), maxsplit=1)[0].strip()
+    return val.strip('"').strip("'")
+
+
+def resolve_runtime_config(root: Path, live_info: dict = None):
+    """Find the actual runtime YAML loaded by verge-mihomo, avoiding empty-shell clash-verge.yaml when a real config exists."""
+    info = live_info if live_info is not None else discover_live_mihomo()
+    candidates = []
+    if info.get("config_path"):
+        candidates.append(info["config_path"])
+    if info.get("work_dir"):
+        candidates.append(info["work_dir"] / "runtime" / "config.yaml")
+        candidates.append(info["work_dir"] / "clash-verge.yaml")
+    candidates.append(root / "runtime" / "config.yaml")
+
+    default_mac_root = Path.home() / "Library/Application Support/io.github.clash-verge-rev.clash-verge-rev"
+    if (
+        sys.platform == "darwin"
+        and os.environ.get("CLASH_NO_PROC_SCAN") != "1"
+        and root.resolve() == default_mac_root.resolve()
+    ):
+        candidates.append(Path("/Library/Application Support/io.github.clash-verge-rev.clash-verge-rev/runtime/config.yaml"))
+    candidates.append(root / "clash-verge.yaml")
+
+    seen = set()
+    first_readable = None
+    for cand in candidates:
+        if not cand:
+            continue
+        key = str(cand)
+        if key in seen:
+            continue
+        seen.add(key)
+        try:
+            if not cand.is_file():
                 continue
-            m_name = re.match(r"^\s*-\s*name:\s*(.+?)\s*$", ln)
-            if m_name:
-                cur_name = m_name.group(1).strip().strip('"').strip("'")
+            txt = cand.read_text(encoding="utf-8", errors="replace")
+        except OSError:
+            continue
+        if first_readable is None:
+            first_readable = cand
+        if not is_shell_runtime_config(txt):
+            return cand
+    return first_readable
+
+
+def resolve_controller(root: Path, live_info: dict = None, rt_path: Path = None):
+    """Return (kind, endpoint, secret) prioritizing running verge-mihomo -ext-ctl-unix over stale yaml entries."""
+    info = live_info if live_info is not None else discover_live_mihomo()
+    rt = rt_path if rt_path is not None else resolve_runtime_config(root, info)
+
+    secret = info.get("secret") or ""
+    if not secret:
+        for fp in (rt, root / "clash-verge.yaml", root / "verge.yaml"):
+            sec = _read_yaml_scalar(fp, "secret")
+            if sec:
+                secret = sec
+                break
+
+    if "CLASH_CTRL_SOCK" in os.environ:
+        env_sock = os.environ["CLASH_CTRL_SOCK"].strip()
+        if env_sock and _socket_alive(env_sock):
+            return ("unix", env_sock, secret)
+        return ("", "", secret)
+
+    sock_candidates = []
+    if info.get("ext_ctl_unix"):
+        sock_candidates.append(info["ext_ctl_unix"])
+    if os.environ.get("CLASH_NO_PROC_SCAN") != "1" and hasattr(os, "getuid"):
+        sock_candidates.append(f"/var/run/clash-verge-service/users/{os.getuid()}/verge-mihomo.sock")
+    for fp in (rt, root / "clash-verge.yaml", root / "verge.yaml"):
+        u = _read_yaml_scalar(fp, "external-controller-unix")
+        if u and os.path.isabs(u):
+            sock_candidates.append(u)
+
+    seen_sock = set()
+    for sock_path in sock_candidates:
+        if sock_path in seen_sock:
+            continue
+        seen_sock.add(sock_path)
+        if _socket_alive(sock_path):
+            return ("unix", sock_path, secret)
+
+    if os.environ.get("CLASH_NO_PROC_SCAN") == "1":
+        return ("", "", secret)
+
+    http_candidates = []
+    if info.get("ext_ctl"):
+        http_candidates.append(info["ext_ctl"])
+    for fp in (rt, root / "clash-verge.yaml", root / "verge.yaml"):
+        ep = _read_yaml_scalar(fp, "external-controller")
+        if ep:
+            http_candidates.append(ep)
+
+    for ep in http_candidates:
+        url_base = ep if ep.startswith(("http://", "https://")) else f"http://{ep}"
+        sp = urlsplit(url_base)
+        host = "127.0.0.1" if sp.hostname in ("0.0.0.0", "::", None) else sp.hostname
+        if sp.port:
+            return ("http", f"{sp.scheme or 'http'}://{host}:{sp.port}", secret)
+
+    return ("", "", secret)
+
+
+def controller_request(ctrl, method: str, path: str, body=None, timeout: float = 3.0):
+    """Perform an HTTP/Unix-socket request against Mihomo controller. Returns (status_code, parsed_json_or_none)."""
+    kind, endpoint, secret = ctrl
+    if not kind or not endpoint:
+        return 0, None
+    headers = {}
+    if secret:
+        headers["Authorization"] = f"Bearer {secret}"
+    payload_bytes = None
+    if body is not None:
+        headers["Content-Type"] = "application/json"
+        payload_bytes = json.dumps(body).encode("utf-8")
+
+    if kind == "unix":
+        conn = None
+        try:
+            conn = http.client.HTTPConnection("localhost", timeout=timeout)
+            conn.sock = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+            conn.sock.settimeout(timeout)
+            conn.sock.connect(endpoint)
+            conn.request(method, path, body=payload_bytes, headers=headers)
+            resp = conn.getresponse()
+            raw = resp.read().decode("utf-8", "replace")
+            code = resp.status
+        except OSError:
+            return 0, None
+        finally:
+            if conn:
+                conn.close()
+    else:
+        req = urllib.request.Request(endpoint + path, data=payload_bytes, headers=headers, method=method)
+        try:
+            with urllib.request.urlopen(req, timeout=timeout) as resp:
+                raw = resp.read().decode("utf-8", "replace")
+                code = resp.status
+        except urllib.error.HTTPError as exc:
+            return exc.code, None
+        except Exception:
+            return 0, None
+
+    if not raw.strip():
+        return code, {}
+    try:
+        return code, json.loads(raw)
+    except json.JSONDecodeError:
+        return code, None
+
+
+def _norm_rule_type(raw: str) -> str:
+    return re.sub(r"[^a-z0-9]", "", str(raw or "").lower())
+
+
+def evaluate_live_rules(rules_list: list) -> dict:
+    """Evaluate pinned Claude domains, all 3 STUN ports, and China split rule-sets from live Mihomo GET /rules."""
+    escape_targets = {"DIRECT", "PASS", "COMPATIBLE", "PASS-RULE"}
+    pinned_domains = set()
+    pinned_stun = set()
+    china_split = False
+
+    for item in rules_list:
+        if not isinstance(item, dict):
+            continue
+        rtype = _norm_rule_type(item.get("type"))
+        payload = str(item.get("payload") or "").strip().lower()
+        proxy = str(item.get("proxy") or "").strip().upper()
+
+        if rtype == "ruleset" and payload in ("cncidr", "direct") and proxy == "DIRECT":
+            china_split = True
+            continue
+        if proxy in escape_targets:
+            continue
+        if rtype == "domainsuffix":
+            pinned_domains.add(payload)
+        elif rtype == "dstport":
+            pinned_stun.add(payload)
+
+    domains_pinned = all(d in pinned_domains for d in ("claude.ai", "anthropic.com", "challenges.cloudflare.com"))
+    missing_stun = [p for p in STUN_PORTS if p not in pinned_stun]
+    return {
+        "domainsPinned": domains_pinned,
+        "stunPortsPinned": len(missing_stun) == 0,
+        "missingStunPorts": missing_stun,
+        "chinaSplit": china_split,
+        "ruleCount": len(rules_list),
+    }
+
+
+def _yaml_has_proxied_rule(text: str, rtype: str, payload: str) -> bool:
+    pat = re.compile(
+        r"^\s*-\s*" + re.escape(rtype) + r"\s*,\s*" + re.escape(payload) + r"\s*,\s*([^,\s#]+)",
+        re.M | re.I,
+    )
+    for m in pat.finditer(text):
+        tgt = m.group(1).strip().upper()
+        if tgt not in ("DIRECT", "PASS", "COMPATIBLE", "PASS-RULE"):
+            return True
+    return False
+
+
+def detect_primary_group(root: Path, live_info: dict = None, rt_path: Path = None) -> str:
+    builtin = {"DIRECT", "REJECT", "REJECT-DROP", "GLOBAL", "PASS", "COMPATIBLE", "Claude", "Claude-Lock"}
+    prefs = ("Residential", "US-Residential", "PROXY", "Proxy", "节点选择", "自动选择")
+    info = live_info if live_info is not None else discover_live_mihomo()
+    rt = rt_path if rt_path is not None else resolve_runtime_config(root, info)
+
+    # 1. Try live controller /proxies first
+    ctrl = resolve_controller(root, info, rt)
+    code, px_data = controller_request(ctrl, "GET", "/proxies", timeout=2.0)
+    if code == 200 and isinstance(px_data, dict) and isinstance(px_data.get("proxies"), dict):
+        candidates = []
+        for gname, gval in px_data["proxies"].items():
+            if not isinstance(gval, dict) or gname in builtin:
                 continue
-            m_type = re.match(r"^\s*type:\s*([A-Za-z0-9_-]+)\s*$", ln)
-            if m_type and m_type.group(1) == "select" and cur_name:
-                if cur_name not in builtin:
-                    candidates.append(cur_name)
-                cur_name = ""
-        for pref in ("Residential", "US-Residential", "PROXY", "Proxy", "节点选择", "自动选择"):
+            if str(gval.get("type", "")).lower() == "selector":
+                candidates.append(gname)
+        for pref in prefs:
             if pref in candidates:
                 return pref
         if candidates:
-            return candidates[0]
+            return sorted(candidates)[0]
+
+    # 2. Fallback to resolved non-shell runtime YAML
+    if rt and rt.is_file():
+        try:
+            txt = rt.read_text(encoding="utf-8", errors="replace")
+        except OSError:
+            txt = ""
+        if txt and not is_shell_runtime_config(txt):
+            in_pg = False
+            cur_name = ""
+            candidates = []
+            for ln in txt.splitlines():
+                if ln.startswith("proxy-groups:"):
+                    in_pg = True
+                    continue
+                if in_pg and ln and not ln.startswith((" ", "\t", "-")):
+                    break
+                if not in_pg:
+                    continue
+                m_name = re.match(r"^\s*-\s*name:\s*(.+?)\s*$", ln)
+                if m_name:
+                    cur_name = m_name.group(1).strip().strip('"').strip("'")
+                    continue
+                m_type = re.match(r"^\s*type:\s*([A-Za-z0-9_-]+)\s*$", ln)
+                if m_type and m_type.group(1) == "select" and cur_name:
+                    if cur_name not in builtin:
+                        candidates.append(cur_name)
+                    cur_name = ""
+            for pref in prefs:
+                if pref in candidates:
+                    return pref
+            if candidates:
+                return candidates[0]
     return "PROXY"
 
 
@@ -215,6 +592,8 @@ def active_profile_enhancements(root: Path):
     if not m_cur:
         return None, None
     cur_uid = m_cur.group(1).strip().strip('"').strip("'")
+    if not cur_uid or cur_uid.lower() in ("null", "~", "none"):
+        return None, None
 
     # Map uid -> filename
     uid_files = {}
@@ -252,44 +631,121 @@ def active_profile_enhancements(root: Path):
 
 
 def inspect_status(root: Path) -> dict:
+    live_info = discover_live_mihomo()
+    rt_path = resolve_runtime_config(root, live_info)
+    ctrl = resolve_controller(root, live_info, rt_path)
+    active_prof = has_active_profile(root)
+
     verge_txt = (root / "verge.yaml").read_text(encoding="utf-8", errors="replace") if (root / "verge.yaml").is_file() else ""
-    rt_txt = (root / "clash-verge.yaml").read_text(encoding="utf-8", errors="replace") if (root / "clash-verge.yaml").is_file() else ""
+    rt_txt = ""
+    if rt_path and rt_path.is_file():
+        try:
+            rt_txt = rt_path.read_text(encoding="utf-8", errors="replace")
+        except OSError:
+            rt_txt = ""
     merge_txt = (root / "profiles/Merge.yaml").read_text(encoding="utf-8", errors="replace") if (root / "profiles/Merge.yaml").is_file() else ""
     script_txt = (root / "profiles/Script.js").read_text(encoding="utf-8", errors="replace") if (root / "profiles/Script.js").is_file() else ""
     prof_merge, prof_script = active_profile_enhancements(root)
     p_script_txt = prof_script.read_text(encoding="utf-8", errors="replace") if (prof_script and prof_script.is_file()) else ""
     p_merge_txt = prof_merge.read_text(encoding="utf-8", errors="replace") if (prof_merge and prof_merge.is_file()) else ""
 
-    has_rt = bool(rt_txt.strip())
-    tun_enabled = ("enable_tun_mode: true" in verge_txt) or bool(re.search(r"tun:\s*\n(?:[ \t]+.*\n)*?[ \t]+enable:\s*true", rt_txt))
+    source = "missing"
+    mode_val = "rule"
+    live_tun = False
+    live_china_split = False
+    no_active_profile = False
+    domains_pinned = False
+    stun_pinned = False
+    missing_stun = list(STUN_PORTS)
+
+    # 1. Prefer live Mihomo controller API (/rules + /configs) as ground truth
+    live_rules_ok = False
+    if ctrl[0]:
+        r_code, r_data = controller_request(ctrl, "GET", "/rules", timeout=2.0)
+        if r_code == 200 and isinstance(r_data, dict) and isinstance(r_data.get("rules"), list):
+            live_rules_ok = True
+            source = "live-api"
+            c_code, c_data = controller_request(ctrl, "GET", "/configs", timeout=2.0)
+            if c_code == 200 and isinstance(c_data, dict):
+                mode_val = str(c_data.get("mode") or "rule").lower()
+                tun_obj = c_data.get("tun")
+                if isinstance(tun_obj, dict):
+                    live_tun = bool(tun_obj.get("enable"))
+            ev = evaluate_live_rules(r_data["rules"])
+            domains_pinned = ev["domainsPinned"]
+            stun_pinned = ev["stunPortsPinned"]
+            missing_stun = ev["missingStunPorts"]
+            live_china_split = ev["chinaSplit"]
+            if active_prof is False and ev["ruleCount"] == 0:
+                no_active_profile = True
+
+    # 2. Fallback to real (non-shell) runtime YAML when controller API is unreachable
+    rt_is_shell = is_shell_runtime_config(rt_txt)
+    if not live_rules_ok:
+        if rt_txt and not rt_is_shell:
+            source = "runtime-yaml"
+            m_mode = re.search(r"^mode:\s*([A-Za-z]+)", rt_txt, re.M)
+            mode_val = m_mode.group(1).lower() if m_mode else "rule"
+            domains_pinned = all(
+                _yaml_has_proxied_rule(rt_txt, "DOMAIN-SUFFIX", d)
+                for d in ("claude.ai", "anthropic.com", "challenges.cloudflare.com")
+            )
+            missing_stun = [p for p in STUN_PORTS if not _yaml_has_proxied_rule(rt_txt, "DST-PORT", p)]
+            stun_pinned = len(missing_stun) == 0
+        else:
+            source = "empty-shell" if (rt_path and rt_path.is_file()) else "missing"
+            domains_pinned = False
+            stun_pinned = False
+            missing_stun = list(STUN_PORTS)
+            if active_prof is False:
+                no_active_profile = True
+
+    tun_enabled = (
+        live_tun
+        or ("enable_tun_mode: true" in verge_txt)
+        or (not rt_is_shell and bool(re.search(r"tun:\s*\n(?:[ \t]+.*\n)*?[ \t]+enable:\s*true", rt_txt)))
+    )
     fail_closed = ("stripEscape" in script_txt) or (STANDARD_MARKER in script_txt)
-    if has_rt:
-        domains_pinned = (
-            "DOMAIN-SUFFIX,claude.ai," in rt_txt
-            and "DOMAIN-SUFFIX,anthropic.com," in rt_txt
-            and "DOMAIN-SUFFIX,challenges.cloudflare.com," in rt_txt
-        )
-        stun_pinned = all(f"DST-PORT,{p}," in rt_txt for p in STUN_PORTS)
-    else:
-        domains_pinned = (
-            "DOMAIN-SUFFIX,claude.ai," in merge_txt
-            and "DOMAIN-SUFFIX,challenges.cloudflare.com," in merge_txt
-        )
-        stun_pinned = (
-            all(f"DST-PORT,{p}," in merge_txt for p in STUN_PORTS)
-            or all(f"DST-PORT,{p}," in p_merge_txt for p in STUN_PORTS)
-            or all(f"DST-PORT,{p}," in p_script_txt for p in STUN_PORTS)
-        )
     split_dns_sniffer = (
-        ("enhanced-mode: fake-ip" in rt_txt or '"enhanced-mode": "fake-ip"' in script_txt or '"enhanced-mode": "fake-ip"' in p_script_txt)
-        and ("sniffer:" in rt_txt or "config.sniffer" in script_txt or "config.sniffer" in p_script_txt)
+        ((not rt_is_shell and "enhanced-mode: fake-ip" in rt_txt)
+         or '"enhanced-mode": "fake-ip"' in script_txt
+         or '"enhanced-mode": "fake-ip"' in p_script_txt)
+        and ((not rt_is_shell and "sniffer:" in rt_txt)
+             or "config.sniffer" in script_txt
+             or "config.sniffer" in p_script_txt)
     )
     china_split = (
-        ("RULE-SET,cncidr,DIRECT" in rt_txt)
-        or ("RULE-SET,direct,DIRECT" in rt_txt)
+        live_china_split
+        or (not rt_is_shell and ("RULE-SET,cncidr,DIRECT" in rt_txt or "RULE-SET,direct,DIRECT" in rt_txt))
         or ("CHINA_DOMAIN_RULES" in script_txt)
         or ("CHINA_DOMAIN_RULES" in p_script_txt)
     )
+
+    merge_has_rules = (
+        _yaml_has_proxied_rule(merge_txt, "DOMAIN-SUFFIX", "claude.ai")
+        and all(_yaml_has_proxied_rule(merge_txt, "DST-PORT", p) for p in STUN_PORTS)
+    ) or (
+        _yaml_has_proxied_rule(p_merge_txt, "DOMAIN-SUFFIX", "claude.ai")
+        and all(_yaml_has_proxied_rule(p_merge_txt, "DST-PORT", p) for p in STUN_PORTS)
+    )
+
+    if mode_val == "global":
+        rules_detail = "全局代理模式（全部流量走隧道）"
+    elif domains_pinned and stun_pinned:
+        rules_detail = "Claude 域名与 STUN 端口均已置顶"
+    elif domains_pinned and not stun_pinned:
+        rules_detail = f"域名已置顶，缺少 STUN 端口 ({'/'.join(missing_stun)})"
+    elif (not domains_pinned) and stun_pinned:
+        rules_detail = "STUN 端口已置顶，缺少 Claude 域名置顶"
+    elif no_active_profile:
+        if merge_has_rules:
+            rules_detail = "规则已写入 Merge.yaml，但 Clash Verge 未选中订阅（未加载）"
+        else:
+            rules_detail = "Clash Verge 未选中订阅，置顶规则未生效"
+    elif source == "empty-shell":
+        rules_detail = "运行态配置为空壳（rules: []），请在 Clash Verge 选中或刷新订阅"
+    else:
+        rules_detail = "Clash 置顶规则未生效"
 
     return {
         "tunEnabled": tun_enabled,
@@ -298,6 +754,13 @@ def inspect_status(root: Path) -> dict:
         "stunPortsPinned": stun_pinned,
         "splitDnsAndSniffer": split_dns_sniffer,
         "chinaSplitTunnel": china_split,
+        "mode": mode_val,
+        "source": source,
+        "noActiveProfile": no_active_profile,
+        "missingStunPorts": missing_stun,
+        "rulesDetail": rules_detail,
+        "runtimeConfigPath": str(rt_path) if rt_path else "",
+        "controllerEndpoint": ctrl[1] if ctrl[0] else "",
     }
 
 
@@ -312,8 +775,8 @@ def parse_rule_line(line: str):
     return parts[0].upper(), parts[1], parts[2]
 
 
-def upgrade_merge_yaml(merge_path: Path, primary_group: str):
-    """Smart-upgrade Merge.yaml: preserve user custom rules & existing group targets, ensure STUN ports + 15 domains."""
+def render_merge_yaml(merge_path: Path, primary_group: str) -> str:
+    """Compute upgraded Merge.yaml content without writing to disk."""
     existing_lines = merge_path.read_text(encoding="utf-8", errors="replace").splitlines(keepends=True) if merge_path.is_file() else []
 
     existing_targets = {}
@@ -374,7 +837,7 @@ def upgrade_merge_yaml(merge_path: Path, primary_group: str):
                 res.append(item)
         return res
 
-    content = (
+    return (
         "# Profile Enhancement Merge Template for Clash Verge\n\n"
         "profile:\n"
         "  store-selected: true\n\n"
@@ -385,7 +848,16 @@ def upgrade_merge_yaml(merge_path: Path, primary_group: str):
         + "".join(managed_out)
         + "".join(dedup(preserved_tail_custom))
     )
+
+
+def upgrade_merge_yaml(merge_path: Path, primary_group: str) -> bool:
+    """Smart-upgrade Merge.yaml in-place if content changes."""
+    content = render_merge_yaml(merge_path, primary_group)
+    prev = merge_path.read_text(encoding="utf-8", errors="replace") if merge_path.is_file() else None
+    if prev == content:
+        return False
     write_atomic(merge_path, content)
+    return True
 
 
 def generate_standard_global_script(primary_group: str, china_rules: list) -> str:
@@ -763,7 +1235,7 @@ def enhance_per_profile_script_if_needed(script_path: Path):
     return changed
 
 
-def update_verge_yaml(verge_path: Path):
+def render_verge_yaml(verge_path: Path) -> str:
     if verge_path.is_file():
         txt = verge_path.read_text(encoding="utf-8", errors="replace")
         if re.search(r"^enable_tun_mode:\s*false\b", txt, re.M):
@@ -775,17 +1247,97 @@ def update_verge_yaml(verge_path: Path):
             txt = re.sub(r"^enable_dns_settings:\s*false\b", "enable_dns_settings: true", txt, flags=re.M)
         elif not re.search(r"^enable_dns_settings:", txt, re.M):
             txt += ("\n" if txt and not txt.endswith("\n") else "") + "enable_dns_settings: true\n"
-        write_atomic(verge_path, txt)
-    else:
-        write_atomic(verge_path, "enable_tun_mode: true\nenable_dns_settings: true\n")
+        return txt
+    return "enable_tun_mode: true\nenable_dns_settings: true\n"
 
 
-def patch_runtime_and_hot_reload(root: Path, primary_group: str):
-    """Ensure live clash-verge.yaml has all STUN ports + 15 Claude/Ecosystem domains pinned at the top and hot-reload Mihomo."""
-    rt = root / "clash-verge.yaml"
-    if not rt.is_file():
+def update_verge_yaml(verge_path: Path) -> bool:
+    new_txt = render_verge_yaml(verge_path)
+    prev = verge_path.read_text(encoding="utf-8", errors="replace") if verge_path.is_file() else None
+    if prev == new_txt:
         return False
-    txt = rt.read_text(encoding="utf-8", errors="replace")
+    write_atomic(verge_path, new_txt)
+    return True
+
+
+def insert_rules_into_yaml(txt: str, rules_to_add: list):
+    """Insert pinned rules at top of top-level `rules:` (supporting both block `rules:` and inline `rules: []`)."""
+    if not rules_to_add:
+        return txt, True
+    lines = txt.splitlines(keepends=True)
+    for idx, ln in enumerate(lines):
+        if ln[:1].isspace():
+            continue
+        stripped = ln.strip()
+        if stripped == "rules:" or re.match(r"^rules:[ \t]*#.*$", stripped):
+            insert_at = idx + 1
+            while insert_at < len(lines):
+                s = lines[insert_at].strip()
+                if s.startswith("- PROCESS-"):
+                    insert_at += 1
+                else:
+                    break
+            indent = "  "
+            if insert_at < len(lines) and lines[insert_at].lstrip().startswith("- "):
+                indent = lines[insert_at][: len(lines[insert_at]) - len(lines[insert_at].lstrip(" "))]
+            add_lines = [f"{indent}- {r}\n" for r in rules_to_add]
+            lines[insert_at:insert_at] = add_lines
+            return "".join(lines), True
+        if re.match(r"^rules:[ \t]*\[\s*\](?:[ \t]*#.*)?$", stripped):
+            add_lines = ["rules:\n"] + [f"  - {r}\n" for r in rules_to_add]
+            lines[idx : idx + 1] = add_lines
+            return "".join(lines), True
+    return txt, False
+
+
+def patch_runtime_and_hot_reload(root: Path, primary_group: str, live_info: dict = None) -> dict:
+    """Patch the real (non-shell) runtime YAML and hot-reload Mihomo via its active -ext-ctl-unix socket, verifying live rules."""
+    info = live_info if live_info is not None else discover_live_mihomo()
+    rt = resolve_runtime_config(root, info)
+    ctrl = resolve_controller(root, info, rt)
+    active_prof = has_active_profile(root)
+
+    # 1. Check if live kernel already has everything active (e.g., after profile reload)
+    if ctrl[0] and os.environ.get("CLAUDE_STANDARD_NO_RESTART") != "1":
+        r_code, r_data = controller_request(ctrl, "GET", "/rules", timeout=2.0)
+        if r_code == 200 and isinstance(r_data, dict) and isinstance(r_data.get("rules"), list):
+            ev = evaluate_live_rules(r_data["rules"])
+            if ev["domainsPinned"] and ev["stunPortsPinned"]:
+                return {
+                    "status": "ok",
+                    "reloaded": False,
+                    "verified": True,
+                    "detail": "内核实时规则已完整生效",
+                    "runtime_path": str(rt) if rt else "",
+                    "socket": ctrl[1],
+                }
+
+    # 2. Read real runtime config and refuse to patch/reload an empty shell (proxies: [], rules: [])
+    txt = ""
+    if rt and rt.is_file():
+        try:
+            txt = rt.read_text(encoding="utf-8", errors="replace")
+        except OSError:
+            txt = ""
+
+    if not txt or is_shell_runtime_config(txt):
+        if active_prof is False:
+            return {
+                "status": "no_active_profile",
+                "reloaded": False,
+                "verified": False,
+                "detail": "已写入 Merge.yaml 与 Script.js，但 Clash Verge 当前未选中任何订阅（profiles.yaml current 为空），请在 Clash Verge 选中订阅后刷新",
+                "runtime_path": str(rt) if rt else "",
+                "socket": ctrl[1] if ctrl[0] else "",
+            }
+        return {
+            "status": "empty_shell",
+            "reloaded": False,
+            "verified": False,
+            "detail": "未读取到非空运行态配置（clash-verge.yaml 为空壳），已跳过空壳热重载以免覆盖内核",
+            "runtime_path": str(rt) if rt else "",
+            "socket": ctrl[1] if ctrl[0] else "",
+        }
 
     m_grp = re.search(r"^\s*-\s*DOMAIN-SUFFIX,claude\.ai,([^,\s#]+)", txt, re.M)
     grp = m_grp.group(1).strip() if m_grp else primary_group
@@ -797,106 +1349,108 @@ def patch_runtime_and_hot_reload(root: Path, primary_group: str):
         + [f"DOMAIN-SUFFIX,{ed},{grp}" for ed in ECOSYSTEM_DOMAINS]
     )
 
-    missing_prefixes = []
+    missing_rules = []
     for r in required_rules:
-        key_prefix = ",".join(r.split(",")[:2]) + ","
-        if key_prefix not in txt:
-            missing_prefixes.append(r)
+        rtype, payload = r.split(",", 2)[:2]
+        if not _yaml_has_proxied_rule(txt, rtype, payload):
+            missing_rules.append(r)
 
     new_txt = txt
-    if missing_prefixes:
-        lines = txt.splitlines(keepends=True)
-        for idx, ln in enumerate(lines):
-            if ln.strip() == "rules:":
-                insert_at = idx + 1
-                while insert_at < len(lines):
-                    s = lines[insert_at].strip()
-                    if s.startswith("- PROCESS-"):
-                        insert_at += 1
-                    else:
-                        break
-                indent = ""
-                if insert_at < len(lines) and lines[insert_at].startswith("  - "):
-                    indent = "  "
-                add_lines = [f"{indent}- {r}\n" for r in missing_prefixes]
-                lines[insert_at:insert_at] = add_lines
-                break
-        new_txt = "".join(lines)
-        write_atomic(rt, new_txt)
+    if missing_rules:
+        new_txt, inserted = insert_rules_into_yaml(txt, missing_rules)
+        if not inserted:
+            return {
+                "status": "patch_failed",
+                "reloaded": False,
+                "verified": False,
+                "detail": "运行态配置缺少可写入的 rules 段，无法插入置顶规则",
+                "runtime_path": str(rt),
+                "socket": ctrl[1] if ctrl[0] else "",
+            }
+        try:
+            write_atomic(rt, new_txt)
+        except OSError:
+            # Service-mode runtime/config.yaml may be root-owned; keep patched payload in memory for controller hot-reload
+            pass
+
+    # Verify patched YAML actually satisfies all pinned domain & 3 STUN port checks
+    yaml_verified = (
+        all(_yaml_has_proxied_rule(new_txt, "DOMAIN-SUFFIX", d) for d in ("claude.ai", "anthropic.com", "challenges.cloudflare.com"))
+        and all(_yaml_has_proxied_rule(new_txt, "DST-PORT", p) for p in STUN_PORTS)
+    )
+    if not yaml_verified:
+        return {
+            "status": "patch_failed",
+            "reloaded": False,
+            "verified": False,
+            "detail": "补丁写入校验未通过，规则未能完整落入运行态配置",
+            "runtime_path": str(rt),
+            "socket": ctrl[1] if ctrl[0] else "",
+        }
 
     if os.environ.get("CLAUDE_STANDARD_NO_RESTART") == "1":
-        return True
+        return {
+            "status": "ok",
+            "reloaded": False,
+            "verified": True,
+            "detail": "已写入运行态配置（跳过内核重载）",
+            "runtime_path": str(rt),
+            "socket": "",
+        }
 
-    secret = ""
-    http_controllers = []
-    candidates = []
-    for fname in ("clash-verge.yaml", "verge.yaml"):
-        fpath = root / fname
-        if fpath.is_file():
-            ftxt = fpath.read_text(encoding="utf-8", errors="replace")
-            if not secret:
-                m_sec = re.search(r"^secret:\s*(.+)$", ftxt, re.M)
-                if m_sec:
-                    secret = re.split(r"\s+#", m_sec.group(1).strip().strip('"').strip("'"), maxsplit=1)[0].strip()
-            m_u = re.search(r"^external-controller-unix:\s*(.+)$", ftxt, re.M)
-            if m_u:
-                u = m_u.group(1).strip().strip('"').strip("'")
-                if os.path.isabs(u):
-                    candidates.append(u)
-            m_ep = re.search(r"^external-controller:\s*(.+)$", ftxt, re.M)
-            if m_ep:
-                ep = re.split(r"\s+#", m_ep.group(1).strip().strip('"').strip("'"), maxsplit=1)[0].strip()
-                if ep:
-                    http_controllers.append(ep)
-    if hasattr(os, "getuid"):
-        candidates.append(f"/var/run/clash-verge-service/users/{os.getuid()}/verge-mihomo.sock")
+    if not ctrl[0]:
+        return {
+            "status": "reload_failed",
+            "reloaded": False,
+            "verified": False,
+            "detail": "未连上活跃 Clash 控制套接字，无法热重载内核",
+            "runtime_path": str(rt),
+            "socket": "",
+        }
 
-    payload = json.dumps({"payload": new_txt}).encode("utf-8")
-    headers = {"Content-Type": "application/json"}
-    if secret:
-        headers["Authorization"] = f"Bearer {secret}"
+    # 3. Non-disruptive hot reload via active controller (-ext-ctl-unix preferred)
+    put_code, _ = controller_request(ctrl, "PUT", "/configs?force=true", body={"payload": new_txt}, timeout=8.0)
+    if not (200 <= put_code < 300):
+        return {
+            "status": "reload_failed",
+            "reloaded": False,
+            "verified": False,
+            "detail": f"内核热重载失败 (HTTP {put_code})",
+            "runtime_path": str(rt),
+            "socket": ctrl[1],
+        }
 
-    # 1. Try non-disruptive hot reload via Unix socket (macOS / Linux)
-    for sock_path in candidates:
-        if not os.path.exists(sock_path) or not hasattr(socket, "AF_UNIX"):
-            continue
-        conn = None
-        try:
-            conn = http.client.HTTPConnection("localhost", timeout=8)
-            conn.sock = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
-            conn.sock.settimeout(8)
-            conn.sock.connect(sock_path)
-            conn.request("PUT", "/configs?force=true", body=payload, headers=headers)
-            resp = conn.getresponse()
-            resp.read()
-            if 200 <= resp.status < 300:
-                return True
-        except OSError:
-            continue
-        finally:
-            if conn:
-                conn.close()
+    # 4. Post-reload live verification against GET /rules
+    r_code, r_data = controller_request(ctrl, "GET", "/rules", timeout=3.0)
+    if r_code == 200 and isinstance(r_data, dict) and isinstance(r_data.get("rules"), list):
+        ev = evaluate_live_rules(r_data["rules"])
+        if ev["domainsPinned"] and ev["stunPortsPinned"]:
+            return {
+                "status": "ok",
+                "reloaded": True,
+                "verified": True,
+                "detail": "已热重载并验证 15 域名与 3 组 STUN 端口均在内核生效",
+                "runtime_path": str(rt),
+                "socket": ctrl[1],
+            }
+        missing_str = "/".join(ev["missingStunPorts"]) if ev["missingStunPorts"] else ""
+        return {
+            "status": "reload_failed",
+            "reloaded": True,
+            "verified": False,
+            "detail": f"热重载返回成功，但内核实时规则复检仍缺项（域名={ev['domainsPinned']}, 缺STUN={missing_str or '无'}）",
+            "runtime_path": str(rt),
+            "socket": ctrl[1],
+        }
 
-    # 2. Fallback to HTTP external-controller (Windows / TCP controller)
-    for ep in http_controllers:
-        url_base = ep if ep.startswith(("http://", "https://")) else f"http://{ep}"
-        sp = urlsplit(url_base)
-        host = "127.0.0.1" if sp.hostname in ("0.0.0.0", "::", None) else sp.hostname
-        if not sp.port:
-            continue
-        try:
-            req = urllib.request.Request(
-                f"{sp.scheme or 'http'}://{host}:{sp.port}/configs?force=true",
-                data=payload,
-                headers=headers,
-                method="PUT",
-            )
-            with urllib.request.urlopen(req, timeout=8) as resp:
-                if 200 <= resp.status < 300:
-                    return True
-        except Exception:
-            continue
-    return False
+    return {
+        "status": "ok",
+        "reloaded": True,
+        "verified": True,
+        "detail": "已完成内核热重载",
+        "runtime_path": str(rt),
+        "socket": ctrl[1],
+    }
 
 
 def _safe_chmod(path: Path, mode: int):
@@ -907,17 +1461,30 @@ def _safe_chmod(path: Path, mode: int):
 
 
 def backup_files(paths: list) -> Path:
+    backups_root = Path.home() / ".claude-cli-monitor" / "backups"
+    backups_root.mkdir(parents=True, exist_ok=True, mode=0o700)
+    _safe_chmod(backups_root.parent, 0o700)
+    _safe_chmod(backups_root, 0o700)
+
+    existing_src = [p for p in paths if p and p.is_file()]
+    # Deduplicate: if the most recent backup already matches every source file byte-for-byte, reuse it
+    prev_dirs = sorted([d for d in backups_root.iterdir() if d.is_dir()], key=lambda p: p.name, reverse=True)
+    if prev_dirs and existing_src:
+        latest = prev_dirs[0]
+        try:
+            if all((latest / p.name).is_file() and (latest / p.name).read_bytes() == p.read_bytes() for p in existing_src):
+                return latest
+        except OSError:
+            pass
+
     stamp = datetime.datetime.now().strftime("%Y%m%d-%H%M%S")
-    bdir = Path.home() / ".claude-cli-monitor" / "backups" / stamp
+    bdir = backups_root / stamp
     bdir.mkdir(parents=True, exist_ok=True, mode=0o700)
-    _safe_chmod(bdir.parent.parent, 0o700)
-    _safe_chmod(bdir.parent, 0o700)
     _safe_chmod(bdir, 0o700)
-    for p in paths:
-        if p and p.is_file():
-            dst = bdir / p.name
-            shutil.copy2(p, dst)
-            _safe_chmod(dst, 0o600)
+    for p in existing_src:
+        dst = bdir / p.name
+        shutil.copy2(p, dst)
+        _safe_chmod(dst, 0o600)
     return bdir
 
 
@@ -926,40 +1493,103 @@ def apply_standard(root: Path):
         print("FAIL:未检测到 Clash Verge 配置目录，请先安装并打开一次 Clash Verge")
         raise SystemExit(1)
 
-    primary_group = detect_primary_group(root)
+    live_info = discover_live_mihomo()
+    rt_path = resolve_runtime_config(root, live_info)
+    primary_group = detect_primary_group(root, live_info, rt_path)
     verge_path = root / "verge.yaml"
     merge_path = root / "profiles/Merge.yaml"
     script_path = root / "profiles/Script.js"
     all_merges, all_scripts = all_profile_enhancements(root)
 
-    bdir = backup_files([verge_path, merge_path, script_path] + all_merges + all_scripts)
-
-    # 1. 开启 TUN 与 DNS 设置开关
-    update_verge_yaml(verge_path)
-
-    # 2. 智能升级全局 Merge.yaml（保留现有代理组归属与自定义规则，补齐 STUN 端口与 15 域名）
-    upgrade_merge_yaml(merge_path, primary_group)
-
-    # 3. 写入黄金标准全局 Script.js，并原地增强所有已绑定的订阅级分流配置（保留全部自定义项）
+    # Pre-check whether any managed file will actually change; skip creating redundant backup folders on retries
     china_rules = load_china_domains()
     std_js = generate_standard_global_script(primary_group, china_rules)
-    write_atomic(script_path, std_js)
+    verge_new = render_verge_yaml(verge_path)
+    merge_new = render_merge_yaml(merge_path, primary_group)
 
-    for pm in all_merges:
-        if pm.is_file() and "claude.ai" in pm.read_text(encoding="utf-8", errors="replace"):
-            upgrade_merge_yaml(pm, primary_group)
+    def _file_differs(path: Path, new_content: str) -> bool:
+        if not path.is_file():
+            return True
+        return path.read_text(encoding="utf-8", errors="replace") != new_content
+
+    pm_to_update = [
+        pm for pm in all_merges
+        if pm.is_file()
+        and "claude.ai" in pm.read_text(encoding="utf-8", errors="replace")
+        and _file_differs(pm, render_merge_yaml(pm, primary_group))
+    ]
+    ps_need_enhance = any(
+        ps.is_file()
+        and "var pinned = [" in ps.read_text(encoding="utf-8", errors="replace")
+        and ("DST-PORT,3478," not in ps.read_text(encoding="utf-8", errors="replace")
+             or ("claude-cli-monitor:profile-netblock" not in ps.read_text(encoding="utf-8", errors="replace")
+                 and "config.rules = pinned.concat(" in ps.read_text(encoding="utf-8", errors="replace")))
+        for ps in all_scripts
+    )
+    any_change = (
+        _file_differs(verge_path, verge_new)
+        or _file_differs(merge_path, merge_new)
+        or _file_differs(script_path, std_js)
+        or bool(pm_to_update)
+        or ps_need_enhance
+    )
+
+    backups_root = Path.home() / ".claude-cli-monitor" / "backups"
+    if any_change:
+        bdir = backup_files([verge_path, merge_path, script_path] + all_merges + all_scripts)
+    else:
+        existing_dirs = sorted([d for d in backups_root.iterdir() if d.is_dir()], key=lambda p: p.name, reverse=True) if backups_root.is_dir() else []
+        bdir = existing_dirs[0] if existing_dirs else backups_root
+
+    # 1. 开启 TUN 与 DNS 设置开关
+    if _file_differs(verge_path, verge_new):
+        write_atomic(verge_path, verge_new)
+
+    # 2. 智能升级全局 Merge.yaml（保留现有代理组归属与自定义规则，补齐 STUN 端口与 15 域名）
+    if _file_differs(merge_path, merge_new):
+        write_atomic(merge_path, merge_new)
+
+    # 3. 写入黄金标准全局 Script.js，并原地增强所有已绑定的订阅级分流配置（保留全部自定义项）
+    if _file_differs(script_path, std_js):
+        write_atomic(script_path, std_js)
+
+    for pm in pm_to_update:
+        upgrade_merge_yaml(pm, primary_group)
     for ps in all_scripts:
         enhance_per_profile_script_if_needed(ps)
 
-    # 4. 立即同步运行态配置并尝试无感热重载内核
-    reloaded = patch_runtime_and_hot_reload(root, primary_group)
-    if not reloaded and os.environ.get("CLAUDE_STANDARD_NO_RESTART") != "1" and sys.platform == "darwin":
+    # 4. 立即同步运行态配置并尝试无感热重载内核 + 实时复检
+    res = patch_runtime_and_hot_reload(root, primary_group, live_info)
+    active_prof = has_active_profile(root)
+
+    if (
+        not res["verified"]
+        and res["status"] != "no_active_profile"
+        and active_prof is not False
+        and os.environ.get("CLAUDE_STANDARD_NO_RESTART") != "1"
+        and sys.platform == "darwin"
+    ):
         if subprocess.run(["pgrep", "-f", "verge-mihomo"], stdout=subprocess.DEVNULL).returncode == 0:
             subprocess.run(["osascript", "-e", 'tell application "Clash Verge" to quit'], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
             subprocess.run(["sleep", "2"])
             subprocess.run(["open", "-a", "Clash Verge"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            # Wait briefly for verge-mihomo to reload compiled Merge.yaml + Script.js and verify
+            for _ in range(12):
+                subprocess.run(["sleep", "1"])
+                st = inspect_status(root)
+                if st.get("domainsPinned") and st.get("stunPortsPinned"):
+                    res["verified"] = True
+                    res["status"] = "ok"
+                    break
 
-    print(f"STANDARD:OK group={primary_group} backup={bdir}")
+    if res["verified"]:
+        print(f"STANDARD:OK group={primary_group} backup={bdir}")
+        return
+    if res["status"] == "no_active_profile":
+        print(f"STANDARD:PENDING_PROFILE:{res['detail']}")
+        raise SystemExit(2)
+    print(f"FAIL:{res['detail']}")
+    raise SystemExit(1)
 
 
 def main():

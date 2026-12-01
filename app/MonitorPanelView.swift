@@ -964,7 +964,7 @@ struct MonitorPanelView: View {
                 }
 
                 MetricRow(label: vm.tr("Kill-Switch Daemon", "断网急停保镖")) {
-                    StatusTag(text: h.localizedBodyguardState(in: vm.language), level: h.bodyguardAlive ? .ok : .warn)
+                    StatusTag(text: h.localizedBodyguardState(in: vm.language), level: h.bodyguardAlive ? .ok : .neutral)
                 }
 
                 Divider().opacity(0.2)
@@ -988,6 +988,13 @@ struct MonitorPanelView: View {
                             Text(browserLangVerdict.detail)
                                 .font(.system(size: 11))
                                 .foregroundStyle(.secondary)
+                                .multilineTextAlignment(.trailing)
+                        }
+                        if browserLangVerdict.level == .warn {
+                            Text(vm.tr("Manual: put English first in browser settings", "手动项：建议在浏览器语言设置中将英文置顶"))
+                                .font(.system(size: 10.5))
+                                .foregroundStyle(.tertiary)
+                                .multilineTextAlignment(.trailing)
                         }
                     }
                 }
@@ -999,6 +1006,13 @@ struct MonitorPanelView: View {
                             Text(machineLangVerdict.detail)
                                 .font(.system(size: 11))
                                 .foregroundStyle(.secondary)
+                                .multilineTextAlignment(.trailing)
+                        }
+                        if machineLangVerdict.level == .warn {
+                            Text(vm.tr("Manual: Quick Fix does not change OS language", "手动项：一键修复不修改系统语言（对齐浏览器即可）"))
+                                .font(.system(size: 10.5))
+                                .foregroundStyle(.tertiary)
+                                .multilineTextAlignment(.trailing)
                         }
                     }
                 }
@@ -1176,12 +1190,14 @@ struct MonitorPanelView: View {
 
             VStack(spacing: 8) {
                 ForEach(items) { item in
+                    let badgeColor: Color = item.needsFix ? Color.orange : (item.cannotAutoAlign ? Color.secondary : Color.green)
+                    let statusLevel: CheckLevel = item.needsFix ? .warn : (item.cannotAutoAlign ? .neutral : .ok)
                     HStack(alignment: .top, spacing: 10) {
                         Text("\(item.id)")
                             .font(.system(size: 11, weight: .bold, design: .monospaced))
-                            .foregroundStyle(item.needsFix ? Color.orange : Color.green)
+                            .foregroundStyle(badgeColor)
                             .frame(width: 20, height: 20)
-                            .background((item.needsFix ? Color.orange : Color.green).opacity(0.14), in: Circle())
+                            .background(badgeColor.opacity(0.14), in: Circle())
                             .padding(.top, 1)
 
                         VStack(alignment: .leading, spacing: 3) {
@@ -1197,7 +1213,7 @@ struct MonitorPanelView: View {
                                 Spacer()
                                 StatusTag(
                                     text: item.currentStatusText,
-                                    level: item.needsFix ? .warn : .ok
+                                    level: statusLevel
                                 )
                             }
                             Text(item.actionDetail)
@@ -1212,6 +1228,23 @@ struct MonitorPanelView: View {
                     .padding(10)
                     .background(.primary.opacity(0.035), in: RoundedRectangle(cornerRadius: 11, style: .continuous))
                 }
+            }
+
+            if !vm.repairLogs.isEmpty {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(vm.tr("Latest Repair Execution Log", "最近一次修复执行日志"))
+                        .font(.system(size: 11, weight: .semibold))
+                        .foregroundStyle(.secondary)
+                    ForEach(Array(vm.repairLogs.enumerated()), id: \.offset) { _, line in
+                        Text("• \(line)")
+                            .font(.system(size: 11, design: .monospaced))
+                            .foregroundStyle(line.contains("✗") ? Color.red : (line.contains("⚠️") ? Color.orange : .primary))
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                }
+                .padding(10)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(Color.blue.opacity(0.06), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
             }
 
             Text(vm.tr(
@@ -1329,14 +1362,16 @@ struct RepairChecklistSheet: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 10) {
                     ForEach(vm.repairPlanItems) { item in
+                        let badgeColor: Color = item.needsFix ? Color.orange : (item.cannotAutoAlign ? Color.secondary : Color.green)
+                        let statusLevel: CheckLevel = item.needsFix ? .warn : (item.cannotAutoAlign ? .neutral : .ok)
                         VStack(alignment: .leading, spacing: 6) {
                             HStack(spacing: 8) {
                                 Text("\(item.id)")
                                     .font(.system(size: 11, weight: .bold, design: .monospaced))
-                                    .foregroundStyle(item.needsFix ? Color.orange : Color.green)
+                                    .foregroundStyle(badgeColor)
                                     .frame(width: 20, height: 20)
                                     .background(
-                                        (item.needsFix ? Color.orange : Color.green).opacity(0.15),
+                                        badgeColor.opacity(0.15),
                                         in: Circle()
                                     )
 
@@ -1354,7 +1389,7 @@ struct RepairChecklistSheet: View {
 
                                 StatusTag(
                                     text: item.currentStatusText,
-                                    level: item.needsFix ? .warn : .ok
+                                    level: statusLevel
                                 )
                             }
 

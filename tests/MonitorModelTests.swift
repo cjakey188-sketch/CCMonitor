@@ -88,6 +88,21 @@ struct MonitorModelTests {
         )
         expect(mismatched.level == .warn && mismatched.summary == "时区不一致", "跨时区超过 1 小时判定不一致")
 
+        // 回归：达拉斯出口 (America/Chicago) 在未拿到精确 IANA 时区时，绝不默认按洛杉矶误报差 2 小时或自动改洛杉矶
+        let chicagoNoExact = TimezoneCheck.evaluate(
+            localTzID: "America/Chicago", claudeTzID: nil, claudeCountryCode: "US", now: winter
+        )
+        expect(chicagoNoExact.level == .neutral, "美国多时区缺少精确时区时不误报橙色不一致")
+        expect(RegionHelper.repairTargetTimezone(exactTZ: nil, countryCode: "US").isEmpty, "美国缺精确时区时不返回洛杉矶作为自动修复目标")
+        expect(RegionHelper.repairTargetTimezone(exactTZ: "America/Chicago", countryCode: "US") == "America/Chicago", "拿到精确时区时保留达拉斯 America/Chicago")
+        expect(RegionHelper.repairTargetTimezone(exactTZ: nil, countryCode: "JP") == "Asia/Tokyo", "单时区国家仍可安全回退代表时区")
+
+        // 回归：本地为中国大陆时区但出口为美国（即便缺精确时区）仍应提示大陆时区风险，但修复目标不盲猜洛杉矶
+        let cnWithUsNoExact = TimezoneCheck.evaluate(
+            localTzID: "Asia/Shanghai", claudeTzID: nil, claudeCountryCode: "US", now: winter
+        )
+        expect(cnWithUsNoExact.level == .warn && cnWithUsNoExact.summary.contains("中国大陆时区"), "大陆时区+美国出口即便缺精确值仍告警")
+
         let langOk = LanguageCheck.evaluate(localLanguage: "en-US", claudeCountryCode: "US")
         expect(langOk.level == .ok && langOk.summary == "语言一致", "美区英文一致")
 
@@ -260,6 +275,12 @@ struct MonitorModelTests {
         expect(fallback.city == "Seattle" && fallback.countryCode == "US", "备源补齐国家与城市")
         expect(fallback.asn == "AS7922" && fallback.isResidential == true, "备源从 hosting=false 推断住宅属性并提取 ASN")
         expect(fallback.isProxy == false, "备源提取 proxy=false")
+
+        let dallasTZ = RiskPayloadParser.extractTimezone(
+            ipinfoData: #"{"timezone":"America/Chicago"}"#.data(using: .utf8),
+            ipApiComData: nil
+        )
+        expect(dallasTZ == "America/Chicago", "主源缺时区时可从 ipinfo 补齐达拉斯 America/Chicago")
     }
 
     static func testPersistenceAndScriptParsers() {
@@ -345,6 +366,38 @@ struct MonitorModelTests {
         std.splitDnsAndSniffer = true
         std.chinaSplitTunnel = true
         expect(std.isFullyApplied && std.enabledCount == 6, "6 项标准特性全部满足时判定为完整启用")
+
+        // 回归：清单第 2 项（域名）与第 3 项（STUN 3 端口）彻底解耦，并展示无订阅与不可自动对齐状态
+        var decoupledAudit = healthyAudit
+        decoupledAudit.rulesPinned = false
+        var partialStd = std
+        partialStd.domainsPinned = true
+        partialStd.stunPortsPinned = false
+        partialStd.missingStunPorts = ["5349", "19302"]
+        decoupledAudit.clashStandard = partialStd
+        let decoupledPlan = RepairPlanBuilder.build(
+            audit: decoupledAudit,
+            targetTimezone: "",
+            timezoneMismatch: false,
+            timezoneCanAutoAlign: false
+        )
+        expect(decoupledPlan[1].needsFix == false, "域名已置顶时第 2 项独立判绿，不受 STUN 缺失连坐")
+        expect(decoupledPlan[2].needsFix == true && decoupledPlan[2].currentStatusText.contains("5349/19302"), "第 3 项独立标出缺失的 STUN 端口")
+        expect(decoupledPlan[3].needsFix == false && decoupledPlan[3].cannotAutoAlign == true, "多时区无精确出口时区时第 4 项标为无法自动对齐")
+
+        var noSubStd = std
+        noSubStd.domainsPinned = false
+        noSubStd.stunPortsPinned = false
+        noSubStd.noActiveProfile = true
+        decoupledAudit.clashStandard = noSubStd
+        let noSubPlan = RepairPlanBuilder.build(
+            audit: decoupledAudit,
+            targetTimezone: "America/Chicago",
+            timezoneMismatch: false
+        )
+        expect(noSubPlan[1].currentStatusText.contains("选中订阅") && noSubPlan[2].currentStatusText.contains("选中订阅"), "profiles.yaml current 为空时明确提示先在 Clash Verge 选中订阅")
+
+        expect(decoupledAudit.localizedBodyguardState(in: .zh).contains("内置哨兵"), "未装独立保镖时提示可使用内置哨兵")
     }
 
     static func testAlertDecisionEngine() {

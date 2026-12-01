@@ -345,8 +345,10 @@ final class MonitorViewModel: ObservableObject {
     }
 
     var targetRepairTimezone: String {
-        if let exact = riskReport?.timezone, !exact.isEmpty { return exact }
-        return RegionHelper.representativeTimezones[effectiveClaudeCountryCode] ?? ""
+        RegionHelper.repairTargetTimezone(
+            exactTZ: riskReport?.timezone,
+            countryCode: effectiveClaudeCountryCode
+        )
     }
 
     var timezoneVerdict: ConsistencyVerdict {
@@ -379,10 +381,15 @@ final class MonitorViewModel: ObservableObject {
     }
 
     var repairPlanItems: [RepairPlanItem] {
-        RepairPlanBuilder.build(
+        let tzTarget = targetRepairTimezone
+        let isMultiUnresolved = tzTarget.isEmpty
+            && RegionHelper.multiTimezoneCountries.contains(effectiveClaudeCountryCode)
+            && timezoneVerdict.level != .ok
+        return RepairPlanBuilder.build(
             audit: hostAudit,
-            targetTimezone: targetRepairTimezone,
-            timezoneMismatch: timezoneVerdict.level == .warn
+            targetTimezone: tzTarget,
+            timezoneMismatch: timezoneVerdict.level == .warn,
+            timezoneCanAutoAlign: !isMultiUnresolved
         )
     }
 
@@ -950,9 +957,22 @@ final class MonitorViewModel: ObservableObject {
                 ? self.tr("Repair timed out, please retry", "修复超时，请重试")
                 : self.tr("Quick Fix completed ✓", "修复流程结束")
             self.repairLogs = fixLines.isEmpty ? [defaultDone] : fixLines
-            let summary = (self.language == .en && !res.timedOut && res.exitCode == 0)
-                ? "Quick Fix completed ✓"
-                : (fixLines.last ?? defaultDone)
+            let hasWarnOrErr = res.timedOut
+                || res.exitCode != 0
+                || fixLines.contains(where: { $0.contains("⚠️") || $0.contains("✗") })
+            let summary: String
+            if self.language == .en && !hasWarnOrErr {
+                summary = "Quick Fix completed ✓"
+            } else if res.timedOut {
+                summary = defaultDone
+            } else {
+                let highlights = fixLines.filter { $0.contains("⚠️") || $0.contains("✗") }
+                if highlights.count >= 2 {
+                    summary = highlights.prefix(2).joined(separator: " · ")
+                } else {
+                    summary = highlights.first ?? fixLines.last ?? defaultDone
+                }
+            }
             self.refreshAll(reason: "一键修复后复检")
             self.actionBanner = summary
         }
@@ -975,8 +995,19 @@ final class MonitorViewModel: ObservableObject {
                     "Clash 6-Pillar Gold Standard enabled (backups saved in ~/.claude-cli-monitor/backups/)",
                     "已启用全套 Clash 黄金标准分流防漏方案（原配置已备份至 ~/.claude-cli-monitor/backups/）"
                 )
+            } else if let range = res.output.range(of: "STANDARD:PENDING_PROFILE:") {
+                let detail = String(res.output[range.upperBound...])
+                    .split(whereSeparator: \.isNewline)
+                    .first
+                    .map(String.init)?
+                    .trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+                self.refreshAll(reason: "套用标准方案后复检")
+                self.actionBanner = self.language == .en
+                    ? "Rules saved to Merge.yaml / Script.js — select an active subscription in Clash Verge and refresh to activate"
+                    : "⚠️ \(detail.isEmpty ? "配置已写入，请先在 Clash Verge 选中订阅并刷新生效" : detail)"
             } else {
                 let msg = res.output.replacingOccurrences(of: "FAIL:", with: "").trimmingCharacters(in: .whitespacesAndNewlines)
+                self.refreshAll(reason: "套用标准方案后复检")
                 self.actionBanner = msg.isEmpty
                     ? self.tr("Failed to apply standard profile — check if Clash Verge is installed", "部署标准方案失败，请检查 Clash Verge 是否已安装")
                     : msg

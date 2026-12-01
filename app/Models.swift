@@ -326,6 +326,10 @@ enum RegionHelper {
         "VE": "Venezuela",
     ]
 
+    static let multiTimezoneCountries: Set<String> = [
+        "US", "CA", "RU", "AU", "BR", "MX", "ID", "KZ", "MN", "CD",
+    ]
+
     static let representativeTimezones: [String: String] = [
         "CN": "Asia/Shanghai", "TW": "Asia/Taipei", "HK": "Asia/Hong_Kong", "MO": "Asia/Macau",
         "JP": "Asia/Tokyo", "KR": "Asia/Seoul", "SG": "Asia/Singapore", "MY": "Asia/Kuala_Lumpur",
@@ -338,6 +342,19 @@ enum RegionHelper {
         "BR": "America/Sao_Paulo", "AR": "America/Argentina/Buenos_Aires",
         "AU": "Australia/Sydney", "NZ": "Pacific/Auckland", "ZA": "Africa/Johannesburg",
     ]
+
+    /// 仅在拿到出口精确 IANA 时区，或出口位于单时区国家时返回自动对齐目标；跨时区国家（如 US/CA/AU）缺少精确值时绝不盲猜。
+    static func repairTargetTimezone(exactTZ: String?, countryCode: String?) -> String {
+        let exact = (exactTZ ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        if !exact.isEmpty, TimeZone(identifier: exact) != nil {
+            return exact
+        }
+        let cc = (countryCode ?? "").trimmingCharacters(in: .whitespacesAndNewlines).uppercased()
+        guard !cc.isEmpty, !multiTimezoneCountries.contains(cc) else {
+            return ""
+        }
+        return representativeTimezones[cc] ?? ""
+    }
 
     static let countryLanguages: [String: [String]] = [
         "CN": ["zh"], "TW": ["zh"], "HK": ["zh", "en"], "MO": ["zh", "en"],
@@ -527,12 +544,13 @@ enum TimezoneCheck {
 
         let exactTZ = claudeTzID?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
         let cc = claudeCountryCode?.trimmingCharacters(in: .whitespacesAndNewlines).uppercased() ?? ""
-        let resolvedRemoteID = !exactTZ.isEmpty ? exactTZ : (RegionHelper.representativeTimezones[cc] ?? "")
-        let isExact = !exactTZ.isEmpty
+        let isMultiTZCountry = RegionHelper.multiTimezoneCountries.contains(cc)
+        let isExact = !exactTZ.isEmpty && TimeZone(identifier: exactTZ) != nil
+        let resolvedRemoteID = isExact ? exactTZ : (isMultiTZCountry ? "" : (RegionHelper.representativeTimezones[cc] ?? ""))
 
         let isMainlandTZ = (localTZ.identifier == "Asia/Shanghai" || localTZ.identifier == "Asia/Urumqi" || localTZ.identifier == "Asia/Chongqing")
         if isMainlandTZ {
-            if let remoteTZ = TimeZone(identifier: resolvedRemoteID) {
+            if !resolvedRemoteID.isEmpty, let remoteTZ = TimeZone(identifier: resolvedRemoteID) {
                 let remoteSec = remoteTZ.secondsFromGMT(for: now)
                 let remoteTag = isExact ? remoteTZ.identifier : "\(remoteTZ.identifier)" + L10n.tr(" (est.)", "（按地区估算）", lang: lang)
                 return ConsistencyVerdict(
@@ -549,6 +567,18 @@ enum TimezoneCheck {
                 level: .warn,
                 summary: L10n.tr("Mainland China TZ Not Recommended", "不推荐使用中国大陆时区", lang: lang),
                 detail: L10n.tr("Local \(localLabel)", "本机 \(localLabel)", lang: lang)
+            )
+        }
+
+        if !isExact && isMultiTZCountry {
+            return ConsistencyVerdict(
+                level: .neutral,
+                summary: L10n.tr("Exact Exit TZ Unavailable", "未获取精确出口时区", lang: lang),
+                detail: L10n.tr(
+                    "Local \(localLabel) · \(cc) spans multiple timezones, cannot auto-align",
+                    "本机 \(localLabel) · \(cc) 为跨时区国家，无法自动对齐",
+                    lang: lang
+                )
             )
         }
 
@@ -753,6 +783,11 @@ struct ClashStandardStatus: Codable, Equatable, Sendable {
     var stunPortsPinned: Bool = false
     var splitDnsAndSniffer: Bool = false
     var chinaSplitTunnel: Bool = false
+    var mode: String? = nil
+    var source: String? = nil
+    var noActiveProfile: Bool? = nil
+    var missingStunPorts: [String]? = nil
+    var rulesDetail: String? = nil
 
     var pillars: [ClashStandardPillar] {
         pillars(in: L10n.current)
@@ -842,6 +877,7 @@ struct RepairPlanItem: Equatable, Identifiable, Sendable {
     var requiresAdmin: Bool
     var needsFix: Bool
     var currentStatusText: String
+    var cannotAutoAlign: Bool = false
 }
 
 enum RepairPlanBuilder {
@@ -849,14 +885,58 @@ enum RepairPlanBuilder {
         audit: HostCLIAuditSnapshot,
         targetTimezone: String,
         timezoneMismatch: Bool,
+        timezoneCanAutoAlign: Bool = true,
         lang: AppLanguage = L10n.current
     ) -> [RepairPlanItem] {
         let tunNeedsFix = !audit.proxyAlive || !audit.tunUp
-        let domainNeedsFix = !audit.rulesPinned && !audit.rulesDetail.contains("域名已置顶")
-        let stunNeedsFix = !audit.rulesPinned
+        let isGlobalProxy = audit.rulesDetail.contains("全局代理")
+            || audit.clashStandard?.mode?.lowercased() == "global"
+        let domainNeedsFix: Bool
+        let stunNeedsFix: Bool
+        if let std = audit.clashStandard {
+            domainNeedsFix = !isGlobalProxy && !std.domainsPinned
+            stunNeedsFix = !isGlobalProxy && !std.stunPortsPinned
+        } else {
+            domainNeedsFix = !isGlobalProxy && !audit.rulesPinned && !audit.rulesDetail.contains("域名已置顶")
+            stunNeedsFix = !isGlobalProxy && !audit.rulesPinned
+        }
+        let noProfile = audit.clashStandard?.noActiveProfile == true
+        let missingPorts = audit.clashStandard?.missingStunPorts ?? []
+
         let tzClean = targetTimezone.trimmingCharacters(in: .whitespacesAndNewlines)
         let tzNeedsFix = timezoneMismatch && !tzClean.isEmpty
+        let tzCannotAutoAlign = !tzNeedsFix && !timezoneCanAutoAlign && tzClean.isEmpty
         let ipv6NeedsFix = !audit.ipv6Off
+
+        let domainStatusText: String
+        if !domainNeedsFix {
+            domainStatusText = L10n.tr("Pinned", "域名规则已置顶", lang: lang)
+        } else if noProfile {
+            domainStatusText = L10n.tr("Select Subscription in Clash Verge", "需先在 Clash Verge 选中订阅", lang: lang)
+        } else {
+            domainStatusText = L10n.tr("Pending Pin", "待写入置顶", lang: lang)
+        }
+
+        let stunStatusText: String
+        if !stunNeedsFix {
+            stunStatusText = L10n.tr("STUN Pinned", "STUN 端口已置顶", lang: lang)
+        } else if noProfile {
+            stunStatusText = L10n.tr("Select Subscription in Clash Verge", "需先在 Clash Verge 选中订阅", lang: lang)
+        } else if !missingPorts.isEmpty && missingPorts.count < 3 {
+            let portStr = missingPorts.joined(separator: "/")
+            stunStatusText = L10n.tr("Missing STUN (\(portStr))", "待补齐 STUN (\(portStr))", lang: lang)
+        } else {
+            stunStatusText = L10n.tr("Pending STUN Pin", "待补齐 STUN 端口置顶", lang: lang)
+        }
+
+        let tzStatusText: String
+        if tzNeedsFix {
+            tzStatusText = L10n.tr("Sync → \(tzClean)", "待对齐 → \(tzClean)", lang: lang)
+        } else if tzCannotAutoAlign {
+            tzStatusText = L10n.tr("Cannot Auto-Align (No Exact TZ)", "无法自动对齐（缺精确出口时区）", lang: lang)
+        } else {
+            tzStatusText = L10n.tr("Matched (Skip)", "时区已一致（跳过）", lang: lang)
+        }
 
         return [
             RepairPlanItem(
@@ -882,37 +962,39 @@ enum RepairPlanBuilder {
                     "保留你现有的代理组划分与自定义直连规则，确保 Claude 核心、MCP 与 Turnstile/Stripe/Intercom/Datadog 生态域名置顶走代理。",
                     lang: lang
                 ),
-                targetScope: "Merge.yaml / Script.js",
+                targetScope: "Merge.yaml / Script.js / Live Kernel",
                 requiresAdmin: false,
                 needsFix: domainNeedsFix,
-                currentStatusText: domainNeedsFix
-                    ? L10n.tr("Pending Pin", "待写入置顶", lang: lang)
-                    : L10n.tr("Pinned", "域名规则已置顶", lang: lang)
+                currentStatusText: domainStatusText
             ),
             RepairPlanItem(
                 id: 3,
                 title: L10n.tr("Pin WebRTC / STUN Ports (3478 / 5349 / 19302)", "智能补全 WebRTC / STUN 协议端口置顶（3478 / 5349 / 19302）", lang: lang),
                 actionDetail: L10n.tr(
-                    "Places DST-PORT 3478/5349/19302 ahead of domestic bypass rules and hot-reloads Mihomo.",
-                    "在保留你原有自定义分流脚本与私有直连域名的前提下，将 DST-PORT 3478/5349/19302 置顶到国内白名单之前并热重载内核生效。",
+                    "Places DST-PORT 3478/5349/19302 ahead of domestic bypass rules and verifies them against live Mihomo /rules.",
+                    "在保留原有自定义分流脚本与私有直连域名的前提下，将 DST-PORT 3478/5349/19302 置顶并复检内核实时规则生效。",
                     lang: lang
                 ),
                 targetScope: "Merge.yaml + Script.js (UDP 3478/5349/19302)",
                 requiresAdmin: false,
                 needsFix: stunNeedsFix,
-                currentStatusText: stunNeedsFix
-                    ? L10n.tr("Pending STUN Pin", "待补齐 STUN 端口置顶", lang: lang)
-                    : L10n.tr("STUN Pinned", "STUN 端口已置顶", lang: lang)
+                currentStatusText: stunStatusText
             ),
             RepairPlanItem(
                 id: 4,
                 title: L10n.tr("Sync System Timezone to Claude Exit", "同步系统时区至当前 Claude 出口时区", lang: lang),
                 actionDetail: tzClean.isEmpty
-                    ? L10n.tr(
-                        "Reads current Claude AI exit timezone and aligns system timezone via systemsetup.",
-                        "读取当前 Claude AI 出口所在时区，不一致时调用 systemsetup -settimezone 同步锁定。",
-                        lang: lang
-                    )
+                    ? (tzCannotAutoAlign
+                        ? L10n.tr(
+                            "Exit IP is in a multi-timezone country without an exact IANA timezone; skipping auto-alignment to avoid setting the wrong coast.",
+                            "出口位于跨时区国家且未拿到精确 IANA 时区，为避免误改到错误城市，不会自动修改系统时区。",
+                            lang: lang
+                        )
+                        : L10n.tr(
+                            "Reads current Claude AI exit timezone and aligns system timezone via systemsetup.",
+                            "读取当前 Claude AI 出口所在时区，不一致时调用 systemsetup -settimezone 同步锁定。",
+                            lang: lang
+                        ))
                     : L10n.tr(
                         "Aligns local timezone (\(audit.localTimezone)) to exit timezone \(tzClean).",
                         "将本机时区（当前 \(audit.localTimezone)）对齐至出口目标时区 \(tzClean)。",
@@ -921,9 +1003,8 @@ enum RepairPlanBuilder {
                 targetScope: "/usr/sbin/systemsetup -settimezone",
                 requiresAdmin: true,
                 needsFix: tzNeedsFix,
-                currentStatusText: tzNeedsFix
-                    ? L10n.tr("Sync → \(tzClean)", "待对齐 → \(tzClean)", lang: lang)
-                    : L10n.tr("Matched (Skip)", "时区已一致（跳过）", lang: lang)
+                currentStatusText: tzStatusText,
+                cannotAutoAlign: tzCannotAutoAlign
             ),
             RepairPlanItem(
                 id: 5,
@@ -1235,15 +1316,25 @@ struct HostCLIAuditSnapshot: Codable, Equatable, Sendable {
         guard lang == .en else { return rulesDetail.isEmpty ? "未检测" : rulesDetail }
         if rulesDetail.contains("全局代理") { return "Global Proxy Mode (All Tunneled)" }
         if rulesDetail.contains("均已置顶") { return "Claude Domains & STUN Ports Pinned" }
-        if rulesDetail.contains("缺少 STUN") { return "Domains Pinned, Missing STUN Ports" }
+        if rulesDetail.contains("缺少 STUN") {
+            if let missing = clashStandard?.missingStunPorts, !missing.isEmpty {
+                return "Domains Pinned, Missing STUN (\(missing.joined(separator: "/")))"
+            }
+            return "Domains Pinned, Missing STUN Ports"
+        }
+        if rulesDetail.contains("缺少 Claude 域名") { return "STUN Ports Pinned, Missing Claude Domains" }
+        if rulesDetail.contains("未选中订阅") { return "No Active Clash Verge Subscription (Rules Not Loaded)" }
+        if rulesDetail.contains("空壳") { return "Empty Runtime Shell (Refresh Clash Verge Profile)" }
         if rulesDetail.contains("Fake-IP") { return "\(proxyName) Fake-IP Routing Active" }
         if rulesDetail.contains("未生效") { return "Clash Pinned Rules Inactive" }
         return rulesPinned ? "Pinned" : "No Pinned Rules Detected"
     }
 
     func localizedBodyguardState(in lang: AppLanguage) -> String {
-        guard lang == .en else { return bodyguardState }
-        return bodyguardAlive ? "Daemon Active" : "Not Installed / Inactive"
+        if bodyguardAlive {
+            return L10n.tr("Daemon Active", "守护运行中", lang: lang)
+        }
+        return L10n.tr("Optional (Built-in Sentinel)", "未安装（可用内置哨兵）", lang: lang)
     }
 
     func localizedInstallSource(in lang: AppLanguage) -> String {

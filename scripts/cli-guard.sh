@@ -10,14 +10,16 @@ FLCLASH_DIR="$HOME/Library/Application Support/com.follow.clash"
 
 detect_proxy_group() {
     local grp=""
-    if [ -f "$CLASH_DIR/clash-verge.yaml" ]; then
-        grp=$(awk '
-            /^proxy-groups:/ {f=1; next}
-            f && /^[a-zA-Z]/ {f=0}
-            f && /- name:/ { n=$0; sub(/.*- name: */, "", n); gsub(/["'\'']/, "", n) }
-            f && /type: *select/ { print n; exit }
-        ' "$CLASH_DIR/clash-verge.yaml" 2>/dev/null)
-    fi
+    grp=$(SCRIPT_DIR_ENV="$SCRIPT_DIR" CLASH_ROOT_ENV="$CLASH_DIR" python3 -B - << 'PY' 2>/dev/null || true
+import importlib.util, os
+from pathlib import Path
+
+spec = importlib.util.spec_from_file_location("clash_standard", Path(os.environ["SCRIPT_DIR_ENV"]) / "clash-standard.py")
+mod = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(mod)
+print(mod.detect_primary_group(Path(os.environ["CLASH_ROOT_ENV"])))
+PY
+)
     printf '%s' "${grp:-PROXY}"
 }
 
@@ -94,30 +96,30 @@ else:
 _, ifc = run_cmd(["ifconfig"], timeout=3)
 tun_up = bool(re.search(r"inet 198\.18\.", ifc))
 
-# 2. Clash 置顶规则与 STUN 端口
+# 2. Clash 置顶规则与 STUN 端口（复用 clash-standard.py 单一真值：优先内核实时 /rules，其次进程 -f 真实运行态配置，绝不误判空壳）
 rules_pinned = False
 rules_detail = "未检测到置顶规则"
-runtime_yaml = clash_dir / "clash-verge.yaml"
-merge_yaml = clash_dir / "profiles" / "Merge.yaml"
-if runtime_yaml.is_file():
-    rt_text = runtime_yaml.read_text(encoding="utf-8", errors="replace")
-    m_mode = re.search(r"^mode:\s*([A-Za-z]+)", rt_text, re.M)
-    mode_val = m_mode.group(1).lower() if m_mode else "rule"
-    has_domain = "DOMAIN-SUFFIX,claude.ai," in rt_text or "DOMAIN-SUFFIX,anthropic.com," in rt_text
-    merge_text = merge_yaml.read_text(encoding="utf-8", errors="replace") if merge_yaml.is_file() else ""
-    has_stun = ("DST-PORT,3478," in rt_text) or ("DST-PORT,3478," in merge_text) or ("3478" in rt_text and "UDP" in rt_text)
+clash_standard = None
+std_mod = None
+std_py = Path(os.environ.get("CLI_SCRIPT_DIR", "")) / "clash-standard.py"
+if std_py.is_file() and clash_dir.is_dir():
+    try:
+        spec = importlib.util.spec_from_file_location("clash_standard", std_py)
+        std_mod = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(std_mod)
+        clash_standard = std_mod.inspect_status(clash_dir)
+    except Exception:
+        clash_standard = None
+        std_mod = None
+
+if isinstance(clash_standard, dict):
+    mode_val = str(clash_standard.get("mode") or "rule").lower()
     if mode_val == "global":
         rules_pinned = True
         rules_detail = "全局代理模式（全部流量走隧道）"
-    elif has_domain and has_stun:
-        rules_pinned = True
-        rules_detail = "Claude 域名与 STUN 端口均已置顶"
-    elif has_domain:
-        rules_pinned = False
-        rules_detail = "域名已置顶，缺少 STUN 端口置顶"
     else:
-        rules_pinned = False
-        rules_detail = "Clash 置顶规则未生效"
+        rules_pinned = bool(clash_standard.get("domainsPinned")) and bool(clash_standard.get("stunPortsPinned"))
+        rules_detail = str(clash_standard.get("rulesDetail") or ("Claude 域名与 STUN 端口均已置顶" if rules_pinned else "Clash 置顶规则未生效"))
 elif tun_up:
     # 非 Clash Verge 客户端用 Fake-IP 解析行为判定
     _, dig_out = run_cmd(["dig", "+short", "+time=2", "+tries=1", "api.anthropic.com"], timeout=3)
@@ -276,9 +278,12 @@ for d in search_paths:
     if not d:
         continue
     cand = Path(d) / "claude"
-    if cand.is_file() and os.access(cand, os.X_OK):
-        cli_path = str(cand)
-        break
+    try:
+        if cand.is_file() and os.access(cand, os.X_OK):
+            cli_path = str(cand)
+            break
+    except OSError:
+        continue
 
 cli_found = bool(cli_path)
 cli_real = os.path.realpath(cli_path) if cli_found else ""
@@ -387,37 +392,14 @@ if settings_file.is_file():
     except Exception:
         pass
 
-clash_standard = None
-std_py = Path(os.environ.get("CLI_SCRIPT_DIR", "")) / "clash-standard.py"
-if std_py.is_file() and clash_dir.is_dir():
-    try:
-        spec = importlib.util.spec_from_file_location("clash_standard", std_py)
-        mod = importlib.util.module_from_spec(spec)
-        spec.loader.exec_module(mod)
-        clash_standard = mod.inspect_status(clash_dir)
-    except Exception:
-        clash_standard = None
-
-# 计算本地代理选中节点摘要（纯本机 Unix Socket / HTTP 控制器 + profiles.yaml 读取，零外网请求、哈希脱敏不暴露节点 IP）
-import hashlib, http.client, socket as _sock, urllib.request
+# 计算本地代理选中节点摘要（复用 -ext-ctl-unix 活跃控制套接字 + profiles.yaml 读取，零外网请求、哈希脱敏）
+import hashlib
 digest_src = []
-secret_val = ""
-http_ep = ""
-for fn in ("clash-verge.yaml", "verge.yaml"):
-    fp = clash_dir / fn
-    if fp.is_file():
-        ft = fp.read_text(encoding="utf-8", errors="replace")
-        if not secret_val:
-            ms = re.search(r"^secret:\s*(.+)$", ft, re.M)
-            if ms:
-                secret_val = re.split(r"\s+#", ms.group(1).strip().strip('"').strip("'"), maxsplit=1)[0].strip()
-        if not http_ep:
-            me = re.search(r"^external-controller:\s*(.+)$", ft, re.M)
-            if me:
-                http_ep = re.split(r"\s+#", me.group(1).strip().strip('"').strip("'"), maxsplit=1)[0].strip()
-if runtime_yaml.is_file():
+rt_cfg_str = (clash_standard or {}).get("runtimeConfigPath") if isinstance(clash_standard, dict) else ""
+rt_cfg_path = Path(rt_cfg_str) if rt_cfg_str else (clash_dir / "clash-verge.yaml")
+if rt_cfg_path.is_file():
     try:
-        digest_src.append(str(int(runtime_yaml.stat().st_mtime)))
+        digest_src.append(str(int(rt_cfg_path.stat().st_mtime)))
     except OSError:
         pass
 prof_yaml = clash_dir / "profiles.yaml"
@@ -429,44 +411,14 @@ if prof_yaml.is_file():
     except OSError:
         pass
 
-px_json = ""
-hdrs = {"Authorization": f"Bearer {secret_val}"} if secret_val else {}
-sock_cand = f"/var/run/clash-verge-service/users/{os.getuid()}/verge-mihomo.sock"
-if os.path.exists(sock_cand) and hasattr(_sock, "AF_UNIX"):
-    conn = None
+if std_mod is not None and clash_dir.is_dir():
     try:
-        conn = http.client.HTTPConnection("localhost", timeout=1.2)
-        conn.sock = _sock.socket(_sock.AF_UNIX, _sock.SOCK_STREAM)
-        conn.sock.settimeout(1.2)
-        conn.sock.connect(sock_cand)
-        conn.request("GET", "/proxies", headers=hdrs)
-        resp = conn.getresponse()
-        if resp.status == 200:
-            px_json = resp.read().decode("utf-8", "replace")
-    except Exception:
-        pass
-    finally:
-        if conn:
-            conn.close()
-elif http_ep:
-    try:
-        ub = http_ep if http_ep.startswith(("http://", "https://")) else f"http://{http_ep}"
-        sp = urlsplit(ub)
-        h = "127.0.0.1" if sp.hostname in ("0.0.0.0", "::", None) else sp.hostname
-        if sp.port:
-            req = urllib.request.Request(f"{sp.scheme or 'http'}://{h}:{sp.port}/proxies", headers=hdrs)
-            with urllib.request.urlopen(req, timeout=1.2) as r:
-                if r.status == 200:
-                    px_json = r.read().decode("utf-8", "replace")
-    except Exception:
-        pass
-
-if px_json:
-    try:
-        px_map = json.loads(px_json).get("proxies", {})
-        for gname, gval in sorted(px_map.items()):
-            if isinstance(gval, dict) and "now" in gval:
-                digest_src.append(f"{gname}={gval.get('now')}")
+        ctrl = std_mod.resolve_controller(clash_dir)
+        px_code, px_obj = std_mod.controller_request(ctrl, "GET", "/proxies", timeout=1.2)
+        if px_code == 200 and isinstance(px_obj, dict) and isinstance(px_obj.get("proxies"), dict):
+            for gname, gval in sorted(px_obj["proxies"].items()):
+                if isinstance(gval, dict) and "now" in gval:
+                    digest_src.append(f"{gname}={gval.get('now')}")
     except Exception:
         pass
 active_proxy_digest = hashlib.sha256("|".join(digest_src).encode("utf-8")).hexdigest()[:12] if digest_src else ""
@@ -513,77 +465,132 @@ PY
 
 fix_env() {
     local target_tz="${1:-}"
+    local had_error=0
+    local had_warning=0
+    local admin_cancelled=0
     echo "FIX:开始一键修复本机 CLI 环境"
 
     if [ -d "$CLASH_DIR" ]; then
-        if ! pgrep -f verge-mihomo >/dev/null 2>&1; then
-            echo "FIX:正在启动 Clash Verge..."
-            open -a "Clash Verge" >/dev/null 2>&1 || true
-        fi
-        for _ in $(seq 1 30); do
-            pgrep -f verge-mihomo >/dev/null 2>&1 && tun_up && break
-            sleep 1
-        done
-        if ! tun_up && [ -f "$CLASH_DIR/verge.yaml" ] && grep -q '^enable_tun_mode: false' "$CLASH_DIR/verge.yaml"; then
-            echo "FIX:检测到 Clash Verge TUN 被关闭，正在恢复..."
-            osascript -e 'tell application "Clash Verge" to quit' >/dev/null 2>&1 || true
-            sleep 2
-            sed -i '' 's/^enable_tun_mode: false/enable_tun_mode: true/' "$CLASH_DIR/verge.yaml"
-            open -a "Clash Verge" >/dev/null 2>&1 || true
+        if [ "${CLAUDE_FIX_SKIP_START:-0}" != "1" ]; then
+            if ! pgrep -f verge-mihomo >/dev/null 2>&1; then
+                echo "FIX:正在启动 Clash Verge..."
+                open -a "Clash Verge" >/dev/null 2>&1 || true
+            fi
             for _ in $(seq 1 30); do
-                tun_up && break
+                pgrep -f verge-mihomo >/dev/null 2>&1 && tun_up && break
                 sleep 1
             done
-        fi
-
-        if ! grep -q 'DOMAIN-SUFFIX,claude.ai,' "$CLASH_DIR/clash-verge.yaml" 2>/dev/null \
-           || ! grep -q 'DST-PORT,3478,' "$CLASH_DIR/clash-verge.yaml" 2>/dev/null; then
-            echo "FIX:按内置标准补全并增强 Clash 分流与 STUN 端口置顶规则（保留原有自定义项）..."
-            if CLASH_STANDARD_DIR="$CLASH_DIR" python3 -B "$SCRIPT_DIR/clash-standard.py" apply >/dev/null 2>&1; then
-                for _ in $(seq 1 20); do
+            if ! tun_up && [ -f "$CLASH_DIR/verge.yaml" ] && grep -q '^enable_tun_mode: false' "$CLASH_DIR/verge.yaml"; then
+                echo "FIX:检测到 Clash Verge TUN 被关闭，正在恢复..."
+                osascript -e 'tell application "Clash Verge" to quit' >/dev/null 2>&1 || true
+                sleep 2
+                sed -i '' 's/^enable_tun_mode: false/enable_tun_mode: true/' "$CLASH_DIR/verge.yaml"
+                open -a "Clash Verge" >/dev/null 2>&1 || true
+                for _ in $(seq 1 30); do
                     tun_up && break
                     sleep 1
                 done
-                echo "FIX:标准分流与 STUN 端口置顶规则已生效 ✓"
             fi
+        fi
+
+        local need_rules_fix
+        need_rules_fix=$(CLASH_STANDARD_DIR="$CLASH_DIR" python3 -B "$SCRIPT_DIR/clash-standard.py" status 2>/dev/null | python3 -B -c '
+import json, sys
+try:
+    d = json.load(sys.stdin)
+    if str(d.get("mode", "")).lower() == "global":
+        print("0")
+    elif d.get("domainsPinned") and d.get("stunPortsPinned"):
+        print("0")
+    else:
+        print("1")
+except Exception:
+    print("1")
+')
+
+        if [ "${need_rules_fix:-1}" = "1" ]; then
+            echo "FIX:正在检查并写入 Clash 置顶域名与 STUN 端口规则（自动备份并复检内核）..."
+            local apply_out=""
+            local apply_rc=0
+            apply_out=$(CLASH_STANDARD_DIR="$CLASH_DIR" python3 -B "$SCRIPT_DIR/clash-standard.py" apply 2>&1) || apply_rc=$?
+            local first_line
+            first_line=$(printf '%s\n' "$apply_out" | head -n 1)
+            if [ "$apply_rc" -eq 0 ] && printf '%s\n' "$apply_out" | grep -q '^STANDARD:OK'; then
+                if [ "${CLAUDE_STANDARD_NO_RESTART:-0}" != "1" ]; then
+                    for _ in $(seq 1 20); do
+                        tun_up && break
+                        sleep 1
+                    done
+                fi
+                echo "FIX:标准分流与 STUN 端口置顶规则已在内核生效 ✓"
+            elif printf '%s\n' "$apply_out" | grep -q '^STANDARD:PENDING_PROFILE:'; then
+                local pending_msg="${first_line#STANDARD:PENDING_PROFILE:}"
+                echo "FIX:⚠️ ${pending_msg}"
+                had_warning=1
+            else
+                local fail_msg="${first_line#FAIL:}"
+                echo "FIX:规则未在内核生效：${fail_msg:-未知错误} ✗"
+                had_error=1
+            fi
+        else
+            echo "FIX:Clash 置顶域名与 STUN 端口规则已生效（跳过） ✓"
         fi
     fi
 
-    local admin_cmds=""
-    if [ -n "$target_tz" ] && [[ "$target_tz" =~ ^[A-Za-z_]+/[A-Za-z_]+(/[A-Za-z_]+)?$ ]] && [ -e "/var/db/timezone/zoneinfo/$target_tz" ]; then
-        local cur_tz
-        cur_tz=$(readlink /etc/localtime 2>/dev/null || true)
-        if [ "$cur_tz" != "/var/db/timezone/zoneinfo/$target_tz" ]; then
-            admin_cmds="${admin_cmds}/usr/sbin/systemsetup -settimezone '$target_tz'; "
-            if launchctl print system/local.tz-watchdog >/dev/null 2>&1; then
-                echo "FIX:提示：检测到系统运行着 local.tz-watchdog 时区守护进程，若其锁定了其他城市可能会自动回滚时区"
+    if [ "${CLAUDE_FIX_SKIP_ADMIN:-0}" != "1" ]; then
+        local admin_cmds=""
+        if [ -n "$target_tz" ] && [[ "$target_tz" =~ ^[A-Za-z_]+/[A-Za-z_]+(/[A-Za-z_]+)?$ ]] && [ -e "/var/db/timezone/zoneinfo/$target_tz" ]; then
+            local cur_tz
+            cur_tz=$(readlink /etc/localtime 2>/dev/null || true)
+            if [ "$cur_tz" != "/var/db/timezone/zoneinfo/$target_tz" ]; then
+                admin_cmds="${admin_cmds}/usr/sbin/systemsetup -settimezone '$target_tz'; "
+                if launchctl print system/local.tz-watchdog >/dev/null 2>&1; then
+                    echo "FIX:提示：检测到系统运行着 local.tz-watchdog 时区守护进程，若其锁定了其他城市可能会自动回滚时区"
+                fi
             fi
         fi
-    fi
 
-    local v6
-    v6=$(networksetup -getinfo Wi-Fi 2>/dev/null | grep -i '^IPv6:' || true)
-    if ! echo "$v6" | grep -qi 'off'; then
-        admin_cmds="${admin_cmds}networksetup -setv6off Wi-Fi; "
-    fi
+        local v6
+        v6=$(networksetup -getinfo Wi-Fi 2>/dev/null | grep -i '^IPv6:' || true)
+        if ! echo "$v6" | grep -qi 'off'; then
+            admin_cmds="${admin_cmds}networksetup -setv6off Wi-Fi; "
+        fi
 
-    if [ -n "$admin_cmds" ]; then
-        admin_cmds="${admin_cmds}dscacheutil -flushcache; killall -HUP mDNSResponder"
-        echo "FIX:正在请求管理员权限以同步时区/关闭 IPv6..."
-        if osascript <<ASEOF >/dev/null 2>&1
+        if [ -n "$admin_cmds" ]; then
+            admin_cmds="${admin_cmds}dscacheutil -flushcache; killall -HUP mDNSResponder"
+            echo "FIX:正在请求管理员权限以同步时区/关闭 IPv6..."
+            if osascript <<ASEOF >/dev/null 2>&1
 do shell script "$admin_cmds" with prompt "Claude Code 环境修复需要管理员权限" with administrator privileges
 ASEOF
-        then
-            echo "FIX:时区 / IPv6 / DNS 缓存已修复 ✓"
+            then
+                echo "FIX:时区 / IPv6 / DNS 缓存已修复 ✓"
+            else
+                echo "FIX:⚠️ 管理员授权已取消或执行失败，时区 / IPv6 未变更"
+                admin_cancelled=1
+            fi
         else
-            echo "FIX:管理员授权被取消或执行失败 ✗"
-            return 1
+            echo "FIX:时区与 IPv6 状态正常 ✓"
         fi
-    else
-        echo "FIX:时区与 IPv6 状态正常 ✓"
     fi
 
-    echo "FIX:一键修复完成"
+    if [ "$had_error" -eq 1 ]; then
+        echo "FIX:修复未完全成功，请查看上方日志 ✗"
+        return 1
+    fi
+    if [ "$had_warning" -eq 1 ] && [ "$admin_cancelled" -eq 1 ]; then
+        echo "FIX:⚠️ 部分步骤需手动处理（请先在 Clash Verge 选中订阅，并确认管理员授权）"
+        return 2
+    fi
+    if [ "$had_warning" -eq 1 ]; then
+        echo "FIX:⚠️ 规则已写入配置，请在 Clash Verge 选中订阅并刷新使其生效"
+        return 2
+    fi
+    if [ "$admin_cancelled" -eq 1 ]; then
+        echo "FIX:⚠️ 已完成免密项，需管理员权限的时区/IPv6 已跳过"
+        return 2
+    fi
+
+    echo "FIX:一键修复完成 ✓"
     return 0
 }
 

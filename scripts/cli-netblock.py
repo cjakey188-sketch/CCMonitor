@@ -90,14 +90,25 @@ def insert_rule(text, key, comment):
     text = strip_rules(text)
     lines = text.splitlines(keepends=True)
     rule_body = RULE + (" # " + MARKER if comment else "")
+    empty_pat = re.compile(r"^" + re.escape(key) + r"[ \t]*\[\s*\](?:[ \t]*#.*)?$")
+    comment_pat = re.compile(r"^" + re.escape(key) + r"[ \t]*#.*$")
     for index, line in enumerate(lines):
-        if line.strip() != key:
+        if line[:1].isspace():
             continue
-        indent = "  " if key == "prepend-rules:" else ""
+        stripped = line.strip()
+        if empty_pat.match(stripped):
+            indent = "  "
+            lines[index : index + 1] = [key + "\n", indent + "- " + rule_body + "\n"]
+            return "".join(lines)
+        if stripped != key and not comment_pat.match(stripped):
+            continue
+        indent = "  " if key == "prepend-rules:" else "  "
         for nxt in lines[index + 1:]:
             raw = nxt.lstrip("\n")
             if raw.strip().startswith("- "):
                 indent = raw[:len(raw) - len(raw.lstrip(" "))]
+                break
+            if raw.strip() and not raw.strip().startswith("#") and not raw.startswith((" ", "\t", "-")):
                 break
         lines.insert(index + 1, indent + "- " + rule_body + "\n")
         return "".join(lines)
@@ -134,11 +145,14 @@ def snapshot(paths):
 
 def restore(saved):
     for path, text in saved.items():
-        if text is None:
-            if path.exists():
-                path.unlink()
-        else:
-            write_text(path, text)
+        try:
+            if text is None:
+                if path.exists():
+                    path.unlink()
+            else:
+                write_text(path, text)
+        except OSError:
+            pass
 
 
 def _socket_alive(path):
@@ -165,15 +179,99 @@ def read_yaml_scalar(path, key):
     return re.split(r"\s+#", val, maxsplit=1)[0].strip()
 
 
-def resolve_controller(clash_root=None):
-    """Return (kind, endpoint, secret) where kind is 'unix', 'http', or ''."""
-    secret = ""
-    if clash_root:
-        for fname in ("clash-verge.yaml", "verge.yaml"):
-            sec = read_yaml_scalar(clash_root / fname, "secret")
-            if sec:
-                secret = sec
+def _extract_flag(cmdline, flag):
+    m = re.search(r"(?:^|\s)" + re.escape(flag) + r"(?:=|\s+)(.+?)(?=\s+-[A-Za-z]|$)", cmdline)
+    return m.group(1).strip().strip('"').strip("'") if m else ""
+
+
+def _discover_mihomo():
+    out = {"config_path": None, "ext_ctl_unix": "", "ext_ctl": "", "secret": ""}
+    if "CLASH_RUNTIME_CONFIG" in os.environ and os.environ["CLASH_RUNTIME_CONFIG"].strip():
+        out["config_path"] = Path(os.environ["CLASH_RUNTIME_CONFIG"].strip())
+    if "CLASH_CTRL_SOCK" in os.environ:
+        out["ext_ctl_unix"] = os.environ["CLASH_CTRL_SOCK"].strip()
+    if os.environ.get("CLASH_NO_PROC_SCAN") == "1" or sys.platform == "win32":
+        return out
+    try:
+        proc = subprocess.run(["ps", "-axo", "args="], capture_output=True, text=True, timeout=2)
+        if proc.returncode == 0:
+            for line in proc.stdout.splitlines():
+                if "verge-mihomo" not in line or "pgrep" in line:
+                    continue
+                wd = _extract_flag(line, "-d")
+                cfg = _extract_flag(line, "-f")
+                if cfg and not out["config_path"]:
+                    p = Path(cfg)
+                    if not p.is_absolute() and wd:
+                        p = Path(wd) / p
+                    out["config_path"] = p
+                sock = _extract_flag(line, "-ext-ctl-unix")
+                if sock and "CLASH_CTRL_SOCK" not in os.environ and not out["ext_ctl_unix"]:
+                    out["ext_ctl_unix"] = sock
+                ep = _extract_flag(line, "-ext-ctl")
+                if ep and not out["ext_ctl"]:
+                    out["ext_ctl"] = ep
+                sec = _extract_flag(line, "-secret")
+                if sec and not out["secret"]:
+                    out["secret"] = sec
+                if cfg or sock:
+                    break
+    except Exception:
+        pass
+    return out
+
+
+def _yaml_has_items(text, key):
+    lines = text.splitlines()
+    pat = re.compile(r"^" + re.escape(key) + r":[ \t]*(.*)$")
+    for idx, ln in enumerate(lines):
+        m = pat.match(ln)
+        if not m:
+            continue
+        rem = re.split(r"\s+#", m.group(1).strip(), maxsplit=1)[0].strip()
+        if rem:
+            if rem in ("[]", "{}", "null", "~", "None"):
+                return False
+            if rem.startswith("[") and rem.endswith("]"):
+                return bool(rem[1:-1].strip())
+            return True
+        for nxt in lines[idx + 1:]:
+            s = nxt.strip()
+            if not s or s.startswith("#"):
+                continue
+            if not nxt.startswith((" ", "\t", "-")):
                 break
+            if s.startswith("- "):
+                return True
+        return False
+    return False
+
+
+def _is_shell_config(text):
+    if not text or not text.strip():
+        return True
+    has_providers = bool(
+        re.search(r"^proxy-providers:\s*(?!\{\s*\}|\[\s*\]|null|~)(?:\S|\n[ \t]+\S)", text, re.M)
+    )
+    return (
+        not _yaml_has_items(text, "rules")
+        and not _yaml_has_items(text, "proxies")
+        and not _yaml_has_items(text, "proxy-groups")
+        and not has_providers
+    )
+
+
+def resolve_controller(clash_root=None, runtime_path=None):
+    """Return (kind, endpoint, secret) prioritizing running verge-mihomo -ext-ctl-unix."""
+    info = _discover_mihomo()
+    secret = info.get("secret") or ""
+    if not secret:
+        for fp in (runtime_path, clash_root / "clash-verge.yaml" if clash_root else None, clash_root / "verge.yaml" if clash_root else None):
+            if fp:
+                sec = read_yaml_scalar(fp, "secret")
+                if sec:
+                    secret = sec
+                    break
 
     if "NET_SOCK" in os.environ:
         env_sock = os.environ["NET_SOCK"]
@@ -181,29 +279,41 @@ def resolve_controller(clash_root=None):
             return ("unix", env_sock, secret)
         return ("", "", secret)
 
+    if "CLASH_CTRL_SOCK" in os.environ:
+        env_sock = os.environ["CLASH_CTRL_SOCK"].strip()
+        if env_sock and _socket_alive(env_sock):
+            return ("unix", env_sock, secret)
+        return ("", "", secret)
+
     candidates = []
-    if clash_root:
-        for fname in ("clash-verge.yaml", "verge.yaml"):
-            unix_cfg = read_yaml_scalar(clash_root / fname, "external-controller-unix")
-            if unix_cfg and os.path.isabs(unix_cfg):
-                candidates.append(unix_cfg)
-    if hasattr(os, "getuid"):
+    if info.get("ext_ctl_unix"):
+        candidates.append(info["ext_ctl_unix"])
+    if os.environ.get("CLASH_NO_PROC_SCAN") != "1" and hasattr(os, "getuid"):
         uid = os.environ.get("NET_UID") or str(os.getuid())
         candidates.append(f"/var/run/clash-verge-service/users/{uid}/verge-mihomo.sock")
+    for fp in (runtime_path, clash_root / "clash-verge.yaml" if clash_root else None, clash_root / "verge.yaml" if clash_root else None):
+        if fp:
+            unix_cfg = read_yaml_scalar(fp, "external-controller-unix")
+            if unix_cfg and os.path.isabs(unix_cfg):
+                candidates.append(unix_cfg)
     for cand in candidates:
         if _socket_alive(cand):
             return ("unix", cand, secret)
 
-    if clash_root:
-        for fname in ("clash-verge.yaml", "verge.yaml"):
-            ep = read_yaml_scalar(clash_root / fname, "external-controller")
-            if not ep:
-                continue
-            url_base = ep if ep.startswith(("http://", "https://")) else f"http://{ep}"
-            sp = urlsplit(url_base)
-            host = "127.0.0.1" if sp.hostname in ("0.0.0.0", "::", None) else sp.hostname
-            if sp.port:
-                return ("http", f"{sp.scheme or 'http'}://{host}:{sp.port}", secret)
+    http_cands = []
+    if info.get("ext_ctl"):
+        http_cands.append(info["ext_ctl"])
+    for fp in (runtime_path, clash_root / "clash-verge.yaml" if clash_root else None, clash_root / "verge.yaml" if clash_root else None):
+        if fp:
+            ep = read_yaml_scalar(fp, "external-controller")
+            if ep:
+                http_cands.append(ep)
+    for ep in http_cands:
+        url_base = ep if ep.startswith(("http://", "https://")) else f"http://{ep}"
+        sp = urlsplit(url_base)
+        host = "127.0.0.1" if sp.hostname in ("0.0.0.0", "::", None) else sp.hostname
+        if sp.port:
+            return ("http", f"{sp.scheme or 'http'}://{host}:{sp.port}", secret)
 
     return ("", "", secret)
 
@@ -358,10 +468,35 @@ def paths_from_env():
     root = Path(raw) if raw else default_dir
     if not root.exists():
         raise Fail("未找到 Clash Verge 配置目录")
+
+    info = _discover_mihomo()
+    rt_candidates = []
+    if info.get("config_path"):
+        rt_candidates.append(info["config_path"])
+    rt_candidates.append(root / "runtime" / "config.yaml")
+    if (
+        sys.platform == "darwin"
+        and os.environ.get("CLASH_NO_PROC_SCAN") != "1"
+        and not raw
+    ):
+        rt_candidates.append(Path("/Library/Application Support/io.github.clash-verge-rev.clash-verge-rev/runtime/config.yaml"))
+    rt_candidates.append(root / "clash-verge.yaml")
+
+    chosen_runtime = root / "clash-verge.yaml"
+    for cand in rt_candidates:
+        try:
+            if cand and cand.is_file():
+                txt = cand.read_text(encoding="utf-8", errors="replace")
+                if not _is_shell_config(txt):
+                    chosen_runtime = cand
+                    break
+        except OSError:
+            continue
+
     return (
         root,
         root / "profiles" / "Merge.yaml",
-        root / "clash-verge.yaml",
+        chosen_runtime,
         root / "profiles" / "Script.js",
     )
 
@@ -377,6 +512,8 @@ def apply_files(merge, runtime, script, enabled):
     if not runtime.is_file():
         raise Fail("找不到正在使用的 Clash 运行配置")
     runtime_text = runtime.read_text(encoding="utf-8", errors="replace")
+    if _is_shell_config(runtime_text):
+        raise Fail("Clash 运行配置为空壳（未选中订阅或无有效代理），已拒绝重载以免清空节点")
     script_text = script.read_text(encoding="utf-8", errors="replace") if script.is_file() else None
     if enabled:
         merge_text = insert_rule(merge_text, "prepend-rules:", True)
@@ -402,7 +539,7 @@ def main():
         emit({"core": 0, "tun": 0}, str(exc))
 
     skip = os.environ.get("NET_SKIP_API") == "1"
-    ctrl = ("", "", "") if skip else resolve_controller(root)
+    ctrl = ("", "", "") if skip else resolve_controller(root, runtime)
     fields = {"blocked": 0, "applied": 0, "tun": 0, "core": 0, "closed": 0, "note": ""}
 
     if action == "status":
@@ -425,7 +562,10 @@ def main():
         except Fail as exc:
             emit(fields, str(exc))
         write_text(merge, merge_text)
-        write_text(runtime, runtime_text)
+        try:
+            write_text(runtime, runtime_text)
+        except PermissionError:
+            pass
         if script_text is not None:
             write_text(script, script_text)
         fields["blocked"] = 1 if action == "on" else 0
@@ -439,7 +579,10 @@ def main():
     try:
         merge_text, runtime_text, script_text = apply_files(merge, runtime, script, action == "on")
         write_text(merge, merge_text)
-        write_text(runtime, runtime_text)
+        try:
+            write_text(runtime, runtime_text)
+        except PermissionError:
+            pass
         if script_text is not None:
             write_text(script, script_text)
         reload_payload(ctrl, runtime_text)

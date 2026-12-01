@@ -194,6 +194,17 @@ enum RiskPayloadParser {
             sourceLabel: "多源回退"
         )
     }
+
+    static func extractTimezone(ipinfoData: Data?, ipApiComData: Data?) -> String {
+        let info = ipinfoData.flatMap { (try? JSONSerialization.jsonObject(with: $0)) as? [String: Any] } ?? [:]
+        let ipcom = ipApiComData.flatMap { (try? JSONSerialization.jsonObject(with: $0)) as? [String: Any] } ?? [:]
+        return [
+            info["timezone"] as? String,
+            ipcom["timezone"] as? String,
+        ]
+        .compactMap { $0?.trimmingCharacters(in: .whitespacesAndNewlines) }
+        .first { !$0.isEmpty && TimeZone(identifier: $0) != nil } ?? ""
+    }
 }
 
 // MARK: - 原生并发网络探测引擎（零会话上报）
@@ -367,7 +378,20 @@ struct NetworkProbeService: Sendable {
             timeout: 7.5,
             headers: ["Accept": "application/json"]
         ), code == 200,
-           let parsed = RiskPayloadParser.parseNetCoffeeRisk(data: data, ip: ip) {
+           var parsed = RiskPayloadParser.parseNetCoffeeRisk(data: data, ip: ip) {
+            // 主情报源偶发缺少精确 IANA timezone 字段：并发补查 ipinfo / ip-api，避免美国等跨时区国家误回退
+            if parsed.timezone.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                async let infoPair = getData("https://ipinfo.io/\(encoded)/json", timeout: 4.0)
+                async let ipcomPair = getData("http://ip-api.com/json/\(encoded)?fields=status,timezone", timeout: 4.0)
+                let (infoRes, ipcomRes) = await (infoPair, ipcomPair)
+                let exactTZ = RiskPayloadParser.extractTimezone(
+                    ipinfoData: (infoRes?.1 == 200) ? infoRes?.0 : nil,
+                    ipApiComData: (ipcomRes?.1 == 200) ? ipcomRes?.0 : nil
+                )
+                if !exactTZ.isEmpty {
+                    parsed.timezone = exactTZ
+                }
+            }
             return parsed
         }
 
