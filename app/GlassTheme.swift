@@ -376,6 +376,64 @@ enum MenuBarIconRenderer {
         image.isTemplate = false
         return image
     }
+
+    /// 生成右键菜单专用的圆角矩形状态徽章（开启=翠绿 / 关闭=中性灰，兼容深浅色、Liquid Glass 与悬停高亮）
+    static func makeStatusPillBadge(text: String, isOn: Bool) -> NSImage {
+        let font = NSFont.systemFont(ofSize: 10.5, weight: .semibold)
+        let textAttrs: [NSAttributedString.Key: Any] = [
+            .font: font,
+            .foregroundColor: NSColor.white,
+        ]
+        let textSize = (text as NSString).size(withAttributes: textAttrs)
+        let hPad: CGFloat = 6.5
+        let width = max(28.0, ceil(textSize.width + hPad * 2.0))
+        let height: CGFloat = 17.0
+        let size = NSSize(width: width, height: height)
+
+        let image = NSImage(size: size, flipped: false) { rect in
+            let pillRect = rect.insetBy(dx: 0.5, dy: 0.5)
+            let path = NSBezierPath(roundedRect: pillRect, xRadius: 4.5, yRadius: 4.5)
+
+            let fillColor = isOn
+                ? NSColor(calibratedRed: 0.14, green: 0.72, blue: 0.42, alpha: 0.92)
+                : NSColor(calibratedWhite: 0.48, alpha: 0.55)
+            let borderColor = isOn
+                ? NSColor(calibratedRed: 0.10, green: 0.58, blue: 0.33, alpha: 0.45)
+                : NSColor(calibratedWhite: 0.40, alpha: 0.35)
+
+            fillColor.setFill()
+            path.fill()
+
+            borderColor.setStroke()
+            path.lineWidth = 0.6
+            path.stroke()
+
+            let drawPoint = NSPoint(
+                x: (rect.width - textSize.width) / 2.0,
+                y: (rect.height - textSize.height) / 2.0 + 0.5
+            )
+            (text as NSString).draw(at: drawPoint, withAttributes: textAttrs)
+            return true
+        }
+        image.isTemplate = false
+        return image
+    }
+
+    static func makeSentinelMenuAttributedTitle(label: String, badgeText: String, isOn: Bool) -> NSAttributedString {
+        let menuFont = NSFont.menuFont(ofSize: 0)
+        let badgeImage = makeStatusPillBadge(text: badgeText, isOn: isOn)
+        let attachment = NSTextAttachment()
+        attachment.image = badgeImage
+        let yOffset = floor((menuFont.capHeight - badgeImage.size.height) / 2.0)
+        attachment.bounds = CGRect(x: 0, y: yOffset, width: badgeImage.size.width, height: badgeImage.size.height)
+
+        let result = NSMutableAttributedString(
+            string: "\(label)  ",
+            attributes: [.font: menuFont]
+        )
+        result.append(NSAttributedString(attachment: attachment))
+        return result
+    }
 }
 
 // MARK: - 应用主图标直读加载器（避开 LSUIElement 无 Dock 模式下 LaunchServices 缓存缺失导致左上角空白）

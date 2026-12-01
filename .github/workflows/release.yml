@@ -8,9 +8,9 @@ on:
   workflow_dispatch:
     inputs:
       version:
-        description: "Release version (e.g. 1.0.2)"
+        description: "Release version (e.g. 1.0.3)"
         required: true
-        default: "1.0.2"
+        default: "1.0.3"
       publish_release:
         description: "Also create/update GitHub Release for tag v<version>"
         type: boolean

@@ -155,7 +155,7 @@ final class MonitorAppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegat
         let menu = NSMenu()
 
         let openItem = NSMenuItem(
-            title: vm.tr("Open Monitor Dashboard", "打开环境检测面板"),
+            title: vm.tr("Open Dashboard", "打开面板"),
             action: #selector(menuOpenPanel),
             keyEquivalent: ""
         )
@@ -163,19 +163,24 @@ final class MonitorAppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegat
         menu.addItem(openItem)
 
         let refreshItem = NSMenuItem(
-            title: vm.tr("Re-check All Metrics", "重新检测全部指标"),
+            title: vm.tr("Re-check", "重新检测"),
             action: #selector(menuRefreshAll),
             keyEquivalent: "r"
         )
         refreshItem.target = self
         menu.addItem(refreshItem)
 
+        let sentinelLabel = vm.tr("Sentinel", "实时哨兵")
+        let sentinelBadge = vm.sentinelEnabled ? vm.tr("On", "开启") : vm.tr("Off", "关闭")
         let sentinelItem = NSMenuItem(
-            title: vm.sentinelEnabled
-                ? vm.tr("Real-Time Sentinel: On (Click to Pause)", "实时哨兵巡检：开启中（点击暂停）")
-                : vm.tr("Real-Time Sentinel: Paused (Click to Resume)", "实时哨兵巡检：已暂停（点击开启）"),
+            title: "\(sentinelLabel) \(sentinelBadge)",
             action: #selector(menuToggleSentinel),
             keyEquivalent: ""
+        )
+        sentinelItem.attributedTitle = MenuBarIconRenderer.makeSentinelMenuAttributedTitle(
+            label: sentinelLabel,
+            badgeText: sentinelBadge,
+            isOn: vm.sentinelEnabled
         )
         sentinelItem.target = self
         menu.addItem(sentinelItem)
@@ -191,8 +196,8 @@ final class MonitorAppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegat
         menu.addItem(.separator())
 
         let langTitle = (vm.language == .en)
-            ? "Language: English → 切换简体中文"
-            : "语言：简体中文 → Switch to English"
+            ? "English → 切换简体中文"
+            : "简体中文 → Switch to English"
         let langItem = NSMenuItem(title: langTitle, action: #selector(menuToggleLanguage), keyEquivalent: "")
         langItem.target = self
         menu.addItem(langItem)

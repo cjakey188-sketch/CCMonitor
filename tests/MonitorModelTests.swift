@@ -523,6 +523,13 @@ struct MonitorModelTests {
         }
         expect(OverallHealth.legendItems.count == 5, "环境状态说明完整包含全部 5 种状态")
         expect(OverallHealth.legendItems.allSatisfy { !$0.summary.isEmpty && !$0.menuBarBehavior.isEmpty }, "每种状态均包含触发条件与菜单栏表现说明")
+
+        let onBadge = MenuBarIconRenderer.makeStatusPillBadge(text: "开启", isOn: true)
+        let offBadge = MenuBarIconRenderer.makeStatusPillBadge(text: "关闭", isOn: false)
+        expect(onBadge.size.height == 17 && onBadge.size.width >= 28 && onBadge.tiffRepresentation != nil, "实时哨兵开启圆角矩形徽章正常渲染")
+        expect(offBadge.size.height == 17 && offBadge.size.width >= 28 && offBadge.tiffRepresentation != nil, "实时哨兵关闭圆角矩形徽章正常渲染")
+        let sentinelAttr = MenuBarIconRenderer.makeSentinelMenuAttributedTitle(label: "实时哨兵", badgeText: "开启", isOn: true)
+        expect(sentinelAttr.string.contains("实时哨兵") && sentinelAttr.length > "实时哨兵  ".count, "右键菜单实时哨兵富文本包含圆角矩形状态附件")
     }
 
     static func testEnglishLocalization() {
