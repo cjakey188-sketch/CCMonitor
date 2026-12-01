@@ -656,17 +656,17 @@ final class MonitorViewModel: ObservableObject {
         let demo = SystemAlertEvent(
             key: "test:\(UUID().uuidString)",
             severity: .warning,
-            title: tr("Claude Code Sentinel Test Alert", "Claude Code 环境哨兵告警测试"),
+            title: tr("CCMonitor Test Alert", "CCMonitor 告警测试"),
             body: tr(
-                "Notifications & alert sounds are working! You will be alerted immediately on TUN drops, restricted exits, UDP leaks, or IP changes.",
-                "通知与提示音工作正常！当检测到 TUN 掉线、受限地区出口、UDP 泄漏或节点 IP 变动时会立即这样提醒你。"
+                "Notifications and alert sound are working.",
+                "通知与提示音正常，异常时会按此方式提醒。"
             ),
             menuBarText: tr("⚡ Test Alert", "⚡ 告警测试")
         )
         onSystemAlerts?([demo])
         actionBanner = tr(
-            "Test alert notification sent (check top-right banner & sound)",
-            "已发送系统测试告警通知（请留意屏幕右上角横幅与提示音）"
+            "Test notification sent",
+            "已发送测试通知"
         )
     }
 
@@ -952,10 +952,10 @@ final class MonitorViewModel: ObservableObject {
         fixBusy = true
         let targetTZ = targetRepairTimezone
         repairLogs = [tr(
-            "Running Quick Fix (macOS admin prompt may appear for Timezone / IPv6 changes)…",
-            "正在执行一键修复（若涉及时区或 IPv6 变更，会弹出系统管理员授权框）…"
+            "Running Quick Fix…",
+            "正在修复（时区/IPv6 变更需管理员授权）…"
         )]
-        actionBanner = tr("Running host environment repair…", "正在执行本机环境修复…")
+        actionBanner = tr("Running Quick Fix…", "正在修复…")
         let runner = self.scripts
         Task {
             let args = targetTZ.isEmpty ? ["fix"] : ["fix", targetTZ]
@@ -995,8 +995,8 @@ final class MonitorViewModel: ObservableObject {
         guard !standardBusy && !fixBusy && !netblock.busy else { return }
         standardBusy = true
         actionBanner = tr(
-            "Deploying Clash 6-Pillar Gold Standard profile (backing up existing configs)…",
-            "正在写入并热重载内置 Clash 黄金标准分流防漏方案（自动备份旧配置）…"
+            "Applying Clash profile…",
+            "正在套用 Clash 分流方案…"
         )
         let runner = self.scripts
         Task {
@@ -1005,8 +1005,8 @@ final class MonitorViewModel: ObservableObject {
             if res.output.contains("STANDARD:OK") {
                 self.refreshAll(reason: "套用标准方案后复检")
                 self.actionBanner = self.tr(
-                    "Clash 6-Pillar Gold Standard enabled (backups saved in ~/.claude-cli-monitor/backups/)",
-                    "已启用全套 Clash 黄金标准分流防漏方案（原配置已备份至 ~/.claude-cli-monitor/backups/）"
+                    "Clash profile active (backups in ~/.claude-cli-monitor/backups/)",
+                    "Clash 分流方案已生效（原配置已备份）"
                 )
             } else if let range = res.output.range(of: "STANDARD:PENDING_PROFILE:") {
                 let detail = String(res.output[range.upperBound...])
@@ -1016,13 +1016,13 @@ final class MonitorViewModel: ObservableObject {
                     .trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
                 self.refreshAll(reason: "套用标准方案后复检")
                 self.actionBanner = self.language == .en
-                    ? "Rules saved to Merge.yaml / Script.js — select an active subscription in Clash Verge and refresh to activate"
-                    : "⚠️ \(detail.isEmpty ? "配置已写入，请先在 Clash Verge 选中订阅并刷新生效" : detail)"
+                    ? "Rules saved — select a subscription in Clash Verge to activate"
+                    : "⚠️ \(detail.isEmpty ? "请先在 Clash Verge 选中订阅并刷新" : detail)"
             } else {
                 let msg = res.output.replacingOccurrences(of: "FAIL:", with: "").trimmingCharacters(in: .whitespacesAndNewlines)
                 self.refreshAll(reason: "套用标准方案后复检")
                 self.actionBanner = msg.isEmpty
-                    ? self.tr("Failed to apply standard profile — check if Clash Verge is installed", "部署标准方案失败，请检查 Clash Verge 是否已安装")
+                    ? self.tr("Failed to apply profile — check Clash Verge installation", "套用失败，请检查 Clash Verge 是否已安装")
                     : msg
             }
         }

@@ -94,7 +94,7 @@ struct MonitorPanelView: View {
                                 .foregroundStyle(.secondary)
                         }
                         .buttonStyle(.plain)
-                        .help(vm.tr("View 5 health states & menu bar icon legend", "查看 5 种环境状态与顶部菜单栏图标说明"))
+                        .help(vm.tr("Status Legend", "状态说明"))
                     }
                     Text(headerSubtitle)
                         .font(.system(size: 11))
@@ -108,31 +108,31 @@ struct MonitorPanelView: View {
             // 实时哨兵巡检菜单
             Menu {
                 Text(vm.sentinelEnabled
-                    ? vm.tr("Real-Time Sentinel: Active", "实时哨兵运行中")
-                    : vm.tr("Real-Time Sentinel: Paused", "实时哨兵已暂停"))
+                    ? vm.tr("Sentinel: On", "实时哨兵：运行中")
+                    : vm.tr("Sentinel: Off", "实时哨兵：已暂停"))
                 Text(vm.tr(
-                    "Events: NIC / Wi-Fi / TUN · Sleep Wake · Timezone · Node Switch",
-                    "监听：网卡/Wi-Fi/TUN · 休眠唤醒 · 时区 · 换节点"
+                    "Watches: Network / Wake / Timezone / Node",
+                    "监听：网络 / 唤醒 / 时区 / 节点"
                 ))
                 Text(vm.tr(
-                    "Timers: 15s Offline Heartbeat · 5m Lightweight Trace",
-                    "定时：15s 零流量本机心跳 · 5m 轻量出口核验"
+                    "Interval: 15s local · 5m exit",
+                    "巡检：15s 本机 · 5m 出口"
                 ))
                 if let hb = vm.lastSentinelHeartbeatAt {
-                    Text(vm.tr("Last Heartbeat: \(formatShortTime(hb))", "最近心跳：\(formatShortTime(hb))"))
+                    Text(vm.tr("Last Check: \(formatShortTime(hb))", "最近心跳：\(formatShortTime(hb))"))
                 }
                 Divider()
                 Button {
                     vm.sentinelEnabled.toggle()
                 } label: {
                     Text(vm.sentinelEnabled
-                        ? vm.tr("Pause Background Sentinel", "暂停后台自动巡检")
-                        : vm.tr("Resume Background Sentinel", "开启后台自动巡检"))
+                        ? vm.tr("Pause Sentinel", "暂停哨兵")
+                        : vm.tr("Resume Sentinel", "开启哨兵"))
                 }
                 Button {
                     vm.sendTestAlert()
                 } label: {
-                    Text(vm.tr("Send Test Alert Notification", "发送一次测试告警通知"))
+                    Text(vm.tr("Test Notification", "测试通知"))
                 }
             } label: {
                 HStack(spacing: 5) {
@@ -147,7 +147,7 @@ struct MonitorPanelView: View {
             }
             .menuStyle(.button)
             .adaptiveGlassButton()
-            .help(vm.tr("Real-time network, timezone & proxy node sentinel", "实时监测网络/时区/节点变化并即时告警"))
+            .help(vm.tr("Real-time sentinel", "实时哨兵"))
 
             Button {
                 vm.maskIPs.toggle()
@@ -283,17 +283,11 @@ struct MonitorPanelView: View {
         }
         if let ts = vm.lastCheckedAt {
             let hbText = vm.sentinelEnabled
-                ? vm.tr("15s heartbeat active", "15s 心跳巡检中")
-                : vm.tr("Sentinel paused", "哨兵已暂停")
-            return vm.tr(
-                "Trigger: \(vm.localizedTriggerReason) · Updated \(formatShortTime(ts)) · \(hbText)",
-                "触发：\(vm.localizedTriggerReason) · 更新于 \(formatShortTime(ts)) · \(hbText)"
-            )
+                ? vm.tr("Sentinel on", "哨兵运行中")
+                : vm.tr("Sentinel off", "哨兵已暂停")
+            return "\(vm.localizedTriggerReason) · \(formatShortTime(ts)) · \(hbText)"
         }
-        return vm.tr(
-            "Probing 3-way split exits & local Claude Code CLI environment…",
-            "以本地 Claude Code CLI 为基准 · 正在并发探测分流与环境…"
-        )
+        return vm.tr("Checking network & host…", "正在检测网络与本机环境…")
     }
 
     private func formatShortTime(_ date: Date) -> String {
@@ -341,19 +335,19 @@ struct MonitorPanelView: View {
 
                     VStack(alignment: .leading, spacing: 5) {
                         Text(noSubImported
-                            ? vm.tr("Clash Verge Has No Subscription Imported", "Clash Verge 尚未导入任何代理订阅")
-                            : vm.tr("Clash Verge Has No Active Subscription Selected", "Clash Verge 尚未选中任何代理订阅")
+                            ? vm.tr("No Subscription in Clash Verge", "Clash Verge 未导入订阅")
+                            : vm.tr("No Subscription Selected", "Clash Verge 未选中订阅")
                         )
                         .font(.system(size: 13, weight: .bold))
 
                         Text(noSubImported
                             ? vm.tr(
-                                "Your Clash Verge has no proxy subscription yet, so routing rules, 15 pinned Claude domains, STUN port locks, and exit checks cannot take effect (Quick Fix cannot bypass this prerequisite). Open Clash Verge → Profiles, import & select a subscription, then click Re-check.",
-                                "检测到你的 Clash Verge 里还没有导入代理订阅，这会导致代理分流、15 域名置顶、STUN 端口封堵及出口检测等多项均无法处理（继续点一键修复也无法生效）。请先打开 Clash Verge → 左侧「订阅」导入并选中一个节点订阅，再点「重新检测」。"
+                                "Routing, 15 pinned domains, and STUN rules won't work until you import and select a subscription in Clash Verge.",
+                                "当前无代理订阅，分流、域名与 STUN 规则均无法生效。请先在 Clash Verge 导入并选中订阅。"
                             )
                             : vm.tr(
-                                "Your Clash Verge currently has no subscription selected (current: null), so routing rules, 15 pinned domains, and STUN locks are not loaded by the core. Open Clash Verge → Profiles, click a subscription to activate it, then click Re-check.",
-                                "检测到你的 Clash Verge 当前未选中任何订阅，内核处于空规则状态，因此分流、15 域名置顶与 STUN 端口封堵均无法加载生效。请先打开 Clash Verge → 左侧「订阅」点击启用一个订阅，再点「重新检测」。"
+                                "No subscription is selected, so kernel rules are empty. Select one in Clash Verge first.",
+                                "当前未选中订阅，内核规则为空。请先在 Clash Verge 选中一个订阅。"
                             )
                         )
                         .font(.system(size: 12))
@@ -374,7 +368,7 @@ struct MonitorPanelView: View {
                             Button {
                                 vm.refreshAll(reason: "选中订阅后复检")
                             } label: {
-                                Label(vm.tr("Done, Re-check Now", "我已选好，重新检测"), systemImage: "arrow.clockwise")
+                                Label(vm.tr("Re-check", "重新检测"), systemImage: "arrow.clockwise")
                                     .font(.system(size: 11.5, weight: .medium))
                             }
                             .adaptiveGlassButton()
@@ -395,8 +389,8 @@ struct MonitorPanelView: View {
                         .font(.system(size: 16))
                         .foregroundStyle(.red)
                     Text(vm.tr(
-                        "Claude AI exit is in a restricted region (\(regionName)) — high account ban risk! Switch proxy nodes before launching Claude Code CLI.",
-                        "当前 Claude AI 出口位于受限区域（\(regionName)），极易触发账号风控封禁，请先切换代理节点后再使用 Claude Code CLI。"
+                        "Claude exit is in a restricted region (\(regionName)). Switch proxy nodes first.",
+                        "Claude 出口位于受限地区（\(regionName)），请先切换代理节点。"
                     ))
                     .font(.system(size: 12.5, weight: .semibold))
                 }
@@ -410,8 +404,8 @@ struct MonitorPanelView: View {
                         .font(.system(size: 15))
                         .foregroundStyle(.orange)
                     Text(vm.tr(
-                        "IPv6 environment detected (or Wi-Fi IPv6 is enabled). IPv6 is not recommended for Claude Code — click 'Quick Fix' above to disable IPv6.",
-                        "检测到当前处于 IPv6 环境（或本机 Wi-Fi IPv6 未关闭）。不建议在 IPv6 下访问 Claude Code，可点击右上角「一键修复」查看修复项并关闭 IPv6。"
+                        "Wi-Fi IPv6 is enabled. Disable it via Quick Fix to avoid tunnel bypass.",
+                        "Wi-Fi IPv6 未关闭，建议通过「一键修复」关闭以避免绕过隧道。"
                     ))
                     .font(.system(size: 12.5, weight: .medium))
                 }
@@ -498,8 +492,8 @@ struct MonitorPanelView: View {
                         .textSelection(.enabled)
                 }
                 let fallbackText = state.ip == nil
-                    ? vm.tr("Exit unreachable", "未获取到该分流出口")
-                    : vm.tr("Location unknown", "归属地未知")
+                    ? vm.tr("Unreachable", "获取失败")
+                    : vm.tr("Unknown", "归属地未知")
                 Text(state.geoSummary.isEmpty ? fallbackText : state.geoSummary)
                     .font(.system(size: 11.5))
                     .foregroundStyle(.secondary)
@@ -525,7 +519,7 @@ struct MonitorPanelView: View {
         let eval = vm.trustResult
         let scoreColor = GlassPalette.color(for: eval.tier)
         return GlassCard {
-            CardSectionHeader(vm.tr("Claude AI Trust Score", "Claude AI 信任评分 (Trust Score)"), icon: "gauge.with.dots.needle.67percent")
+            CardSectionHeader(vm.tr("Trust Score", "信任评分"), icon: "gauge.with.dots.needle.67percent")
 
             if vm.riskLoading && vm.claudeCard.loading {
                 SkeletonBar(width: 90, height: 34)
@@ -600,7 +594,7 @@ struct MonitorPanelView: View {
                         StatusTag(text: vm.tr("Unknown", "未知"), level: .neutral)
                     } else {
                         StatusTag(
-                            text: vm.tr("Supported (\(vm.effectiveClaudeCountryCode))", "正常支持 (\(vm.effectiveClaudeCountryCode))"),
+                            text: vm.tr("Supported (\(vm.effectiveClaudeCountryCode))", "支持 (\(vm.effectiveClaudeCountryCode))"),
                             level: .ok
                         )
                     }
@@ -612,7 +606,7 @@ struct MonitorPanelView: View {
     private var ipPropertiesCard: some View {
         let r = vm.riskReport
         return GlassCard {
-            CardSectionHeader(vm.tr("Claude AI Exit IP Properties", "Claude AI 出口 IP 属性"), icon: "building.2.crop.circle")
+            CardSectionHeader(vm.tr("Exit IP Info", "出口 IP 属性"), icon: "building.2.crop.circle")
 
             if vm.riskLoading && r == nil {
                 ForEach(0..<5, id: \.self) { _ in SkeletonBar(width: 160, height: 13) }
@@ -633,9 +627,9 @@ struct MonitorPanelView: View {
                 MetricRow(label: vm.tr("IP Type", "IP 属性")) {
                     HStack(spacing: 5) {
                         if r?.isResidential == true {
-                            StatusTag(text: vm.tr("Residential IP", "家庭住宅 IP"), level: .ok)
+                            StatusTag(text: vm.tr("Residential", "住宅 IP"), level: .ok)
                         } else if r?.isResidential == false {
-                            StatusTag(text: vm.tr("Datacenter IP", "机房 IP"), level: .warn)
+                            StatusTag(text: vm.tr("Datacenter", "机房 IP"), level: .warn)
                         } else {
                             StatusTag(text: vm.tr("Unknown", "未知"), level: .neutral)
                         }
@@ -666,7 +660,7 @@ struct MonitorPanelView: View {
     private var ipSecurityCard: some View {
         let r = vm.riskReport
         return GlassCard {
-            CardSectionHeader(vm.tr("Claude AI Exit Security Audit", "Claude AI 出口 IP 安全检测"), icon: "lock.shield")
+            CardSectionHeader(vm.tr("IP Security", "IP 安全检测"), icon: "lock.shield")
 
             if vm.riskLoading && r == nil {
                 ForEach(0..<5, id: \.self) { _ in SkeletonBar(width: 140, height: 13) }
@@ -674,36 +668,36 @@ struct MonitorPanelView: View {
                 MetricRow(label: "VPN") {
                     BoolRiskBadge(
                         value: r?.isVpn,
-                        positiveLabel: vm.tr("Detected", "检测到 VPN"),
-                        negativeLabel: vm.tr("None", "未检测到")
+                        positiveLabel: vm.tr("Yes", "是"),
+                        negativeLabel: vm.tr("No", "否")
                     )
                 }
-                MetricRow(label: vm.tr("Proxy", "代理 (Proxy)")) {
+                MetricRow(label: vm.tr("Proxy", "代理")) {
                     BoolRiskBadge(
                         value: r?.isProxy,
-                        positiveLabel: vm.tr("Detected", "检测到代理"),
-                        negativeLabel: vm.tr("None", "未检测到")
+                        positiveLabel: vm.tr("Yes", "是"),
+                        negativeLabel: vm.tr("No", "否")
                     )
                 }
-                MetricRow(label: vm.tr("Tor Node", "Tor 节点")) {
+                MetricRow(label: vm.tr("Tor", "Tor")) {
                     BoolRiskBadge(
                         value: r?.isTor,
-                        positiveLabel: vm.tr("Tor Exit", "Tor 出口"),
-                        negativeLabel: vm.tr("None", "未检测到")
+                        positiveLabel: vm.tr("Yes", "是"),
+                        negativeLabel: vm.tr("No", "否")
                     )
                 }
-                MetricRow(label: vm.tr("Bot / Crawler", "机器人 (Crawler)")) {
+                MetricRow(label: vm.tr("Crawler", "爬虫")) {
                     BoolRiskBadge(
                         value: r?.isCrawler,
                         positiveLabel: vm.tr("Yes", "是"),
                         negativeLabel: vm.tr("No", "否")
                     )
                 }
-                MetricRow(label: vm.tr("Abuse History", "历史滥用记录")) {
+                MetricRow(label: vm.tr("Abuse", "滥用记录")) {
                     BoolRiskBadge(
                         value: r?.isAbuser,
-                        positiveLabel: vm.tr("Flagged", "存在记录"),
-                        negativeLabel: vm.tr("Clean", "无记录")
+                        positiveLabel: vm.tr("Flagged", "有记录"),
+                        negativeLabel: vm.tr("Clean", "无")
                     )
                 }
             }
@@ -723,7 +717,7 @@ struct MonitorPanelView: View {
 
     private var availabilityCard: some View {
         GlassCard {
-            CardSectionHeader(vm.tr("Claude Availability & Latency", "Claude 可用性与延迟"), icon: "bolt.horizontal.circle") {
+            CardSectionHeader(vm.tr("Service Latency", "服务延迟"), icon: "bolt.horizontal.circle") {
                 Button {
                     vm.refreshAvailabilityOnly()
                 } label: {
@@ -761,7 +755,7 @@ struct MonitorPanelView: View {
     private var dnsLeakCard: some View {
         let d = vm.dnsReport
         return GlassCard {
-            CardSectionHeader(vm.tr("DNS Leak Check", "DNS 泄露检测"), icon: "magnifyingglass.circle")
+            CardSectionHeader(vm.tr("DNS Leak", "DNS 泄露"), icon: "magnifyingglass.circle")
 
             if d.loading {
                 SkeletonBar(width: 140, height: 14)
@@ -770,15 +764,15 @@ struct MonitorPanelView: View {
                 MetricRow(label: vm.tr("Status", "状态")) {
                     StatusTag(text: d.localizedStatusText(in: vm.language), level: d.level)
                 }
-                MetricRow(label: vm.tr("Fake-IP Tunnel", "隧道 Fake-IP")) {
+                MetricRow(label: vm.tr("Fake-IP", "Fake-IP")) {
                     StatusTag(
                         text: d.tunnelFakeIPActive
-                            ? vm.tr("Hijacked (198.18.*)", "已接管 (198.18.*)")
-                            : vm.tr("No Fake-IP Hit", "未命中 Fake-IP"),
+                            ? vm.tr("Active (198.18.*)", "正常 (198.18.*)")
+                            : vm.tr("Inactive", "未接管"),
                         level: d.tunnelFakeIPActive ? .ok : .warn
                     )
                 }
-                MetricRow(label: vm.tr("DNS Exit IP", "DNS 出口 IP")) {
+                MetricRow(label: vm.tr("DNS Exit IP", "DNS 出口")) {
                     if let rip = d.resolverIP {
                         Text(verbatim: "\(RegionHelper.flagEmoji(for: d.resolverCountryCode)) \(vm.formattedIP(rip))")
                             .font(.system(size: 12, design: .monospaced))
@@ -789,7 +783,7 @@ struct MonitorPanelView: View {
                     }
                 }
                 if !d.resolverISP.isEmpty {
-                    MetricRow(label: vm.tr("Resolver ISP", "解析服务商")) {
+                    MetricRow(label: vm.tr("Resolver", "解析商")) {
                         Text(d.resolverISP)
                             .font(.system(size: 11.5))
                             .foregroundStyle(.secondary)
@@ -804,7 +798,7 @@ struct MonitorPanelView: View {
     private var udpLeakCard: some View {
         let u = vm.udpReport
         return GlassCard {
-            CardSectionHeader(vm.tr("WebRTC / UDP Leak Check", "WebRTC / UDP 泄露检测"), icon: "dot.radiowaves.left.and.right")
+            CardSectionHeader(vm.tr("WebRTC / UDP Leak", "WebRTC / UDP 泄露"), icon: "dot.radiowaves.left.and.right")
 
             if u.loading {
                 SkeletonBar(width: 140, height: 14)
@@ -813,9 +807,9 @@ struct MonitorPanelView: View {
                 MetricRow(label: vm.tr("Status", "状态")) {
                     StatusTag(text: u.localizedStatusText(in: vm.language), level: u.level)
                 }
-                MetricRow(label: vm.tr("UDP Exit IP", "UDP 出口 IP")) {
+                MetricRow(label: vm.tr("UDP Exit", "UDP 出口")) {
                     if u.exposedIPs.isEmpty {
-                        Text(vm.tr("Zero UDP Exposure", "无公网 UDP 暴露"))
+                        Text(vm.tr("None", "无暴露"))
                             .font(.system(size: 12))
                             .foregroundStyle(.secondary)
                     } else {
@@ -824,7 +818,7 @@ struct MonitorPanelView: View {
                             .lineLimit(1)
                     }
                 }
-                MetricRow(label: vm.tr("Verdict", "结论")) {
+                MetricRow(label: vm.tr("Detail", "说明")) {
                     Text(u.localizedDetail(in: vm.language))
                         .font(.system(size: 11.5))
                         .foregroundStyle(.secondary)
@@ -847,20 +841,20 @@ struct MonitorPanelView: View {
     private var claudeCodeCLICard: some View {
         let h = vm.hostAudit
         return GlassCard {
-            CardSectionHeader(vm.tr("Local Claude Code CLI Diagnostics", "本地 Claude Code CLI 专项体检"), icon: "terminal.fill")
+            CardSectionHeader(vm.tr("Claude Code CLI", "Claude Code CLI"), icon: "terminal.fill")
 
             if vm.hostAuditLoading {
                 ForEach(0..<6, id: \.self) { _ in SkeletonBar(width: 220, height: 13) }
             } else {
-                MetricRow(label: vm.tr("CLI Binary & Version", "CLI 二进制与版本")) {
+                MetricRow(label: vm.tr("Version", "版本")) {
                     if h.cliFound {
                         StatusTag(text: h.cliVersion.isEmpty ? vm.tr("Installed", "已安装") : h.cliVersion, level: .ok)
                     } else {
-                        StatusTag(text: vm.tr("claude not in PATH", "PATH 未找到 claude"), level: .danger)
+                        StatusTag(text: vm.tr("Not in PATH", "未在 PATH 中找到"), level: .danger)
                     }
                 }
 
-                MetricRow(label: vm.tr("Install Source & Path", "安装方式与路径")) {
+                MetricRow(label: vm.tr("Path", "路径")) {
                     let src = h.localizedInstallSource(in: vm.language)
                     let pathInfo = h.cliFound ? "\(src) · \(h.cliPath)" : vm.tr("Not Installed", "未安装")
                     Text(pathInfo)
@@ -871,22 +865,22 @@ struct MonitorPanelView: View {
                         .help(h.cliRealPath.isEmpty ? h.cliPath : h.cliRealPath)
                 }
 
-                MetricRow(label: vm.tr("Install Conflicts", "多渠道安装冲突")) {
+                MetricRow(label: vm.tr("Conflicts", "多版本冲突")) {
                     if h.cliConflicts.isEmpty {
-                        StatusTag(text: vm.tr("Single Source · Clean", "单一来源无冲突"), level: .ok)
+                        StatusTag(text: vm.tr("Clean", "无冲突"), level: .ok)
                     } else {
                         StatusTag(
-                            text: vm.tr("\(h.cliConflicts.count) Coexisting Copies", "发现 \(h.cliConflicts.count) 份并存"),
+                            text: vm.tr("\(h.cliConflicts.count) copies", "\(h.cliConflicts.count) 份并存"),
                             level: .warn
                         )
                     }
                 }
 
-                MetricRow(label: vm.tr("Auth & Credentials", "账号登录与凭证")) {
+                MetricRow(label: vm.tr("Auth", "登录态")) {
                     if h.cliLoggedIn {
                         let who = !h.cliAccountName.isEmpty
                             ? h.cliAccountName
-                            : (!h.cliAccountEmail.isEmpty ? h.cliAccountEmail : vm.tr("Keychain Valid", "Keychain 已授权"))
+                            : (!h.cliAccountEmail.isEmpty ? h.cliAccountEmail : vm.tr("Keychain", "Keychain"))
                         HStack(spacing: 6) {
                             StatusTag(text: vm.tr("Logged In", "已登录"), level: .ok)
                             Text(who)
@@ -894,18 +888,18 @@ struct MonitorPanelView: View {
                                 .lineLimit(1)
                         }
                     } else {
-                        StatusTag(text: vm.tr("Logged Out", "未登录 (logged out)"), level: .neutral)
+                        StatusTag(text: vm.tr("Logged Out", "未登录"), level: .neutral)
                     }
                 }
 
-                MetricRow(label: vm.tr("Processes & Kill-Switch", "终端进程与联网闸门")) {
+                MetricRow(label: vm.tr("CLI Processes", "CLI 进程与联网")) {
                     let blocked = vm.netblock.applied || vm.netblock.blockedInFile
                     HStack(spacing: 6) {
                         StatusTag(
-                            text: blocked ? vm.tr("CLI Blocked", "联网已切断") : vm.tr("Network Allowed", "允许联网"),
+                            text: blocked ? vm.tr("Blocked", "已切断") : vm.tr("Allowed", "允许联网"),
                             level: blocked ? .warn : .ok
                         )
-                        Text(vm.tr("Active: \(h.cliRunningCount)", "活跃进程 \(h.cliRunningCount) 个"))
+                        Text(vm.tr("\(h.cliRunningCount) active", "\(h.cliRunningCount) 个运行中"))
                             .font(.system(size: 11.5))
                             .foregroundStyle(.secondary)
                     }
@@ -924,15 +918,15 @@ struct MonitorPanelView: View {
 
                 VStack(alignment: .leading, spacing: 6) {
                     HStack {
-                        Text(vm.tr("Routing & Env Override Audit", "分流与环境变量覆盖审计"))
+                        Text(vm.tr("Env Overrides", "环境变量覆盖"))
                             .font(.system(size: 12, weight: .semibold))
                             .foregroundStyle(.secondary)
                         Spacer()
                         if vm.envFindings.isEmpty {
-                            StatusTag(text: vm.tr("No Overrides · Pure Tunnel", "无覆盖 · 纯净走系统隧道"), level: .ok)
+                            StatusTag(text: vm.tr("None", "无覆盖"), level: .ok)
                         } else {
                             StatusTag(
-                                text: vm.tr("\(vm.envFindings.count) Override(s)", "检测到 \(vm.envFindings.count) 项覆盖"),
+                                text: vm.tr("\(vm.envFindings.count) found", "\(vm.envFindings.count) 项覆盖"),
                                 level: .warn
                             )
                         }
@@ -994,12 +988,12 @@ struct MonitorPanelView: View {
         let browserLangVerdict = vm.browserLanguageVerdict
         let machineLangVerdict = vm.machineLanguageVerdict
         return GlassCard {
-            CardSectionHeader(vm.tr("macOS Host Anti-Leak & Consistency", "macOS 本机防漏与环境一致性"), icon: "desktopcomputer")
+            CardSectionHeader(vm.tr("Host Environment", "本机环境"), icon: "desktopcomputer")
 
             if vm.hostAuditLoading {
                 ForEach(0..<8, id: \.self) { _ in SkeletonBar(width: 220, height: 13) }
             } else {
-                MetricRow(label: vm.tr("Proxy Core", "代理客户端内核")) {
+                MetricRow(label: vm.tr("Proxy Core", "代理内核")) {
                     StatusTag(
                         text: h.proxyAlive
                             ? vm.tr("\(h.proxyName) Running", "\(h.proxyName) 运行中")
@@ -1008,26 +1002,26 @@ struct MonitorPanelView: View {
                     )
                 }
 
-                MetricRow(label: vm.tr("TUN Virtual Interface", "TUN 虚拟网卡")) {
+                MetricRow(label: vm.tr("TUN", "TUN 网卡")) {
                     StatusTag(
                         text: h.tunUp
-                            ? vm.tr("Active (198.18.*)", "在线接管 (198.18.*)")
-                            : vm.tr("Offline (Direct Leak Risk)", "未在线（存在直连风险）"),
+                            ? vm.tr("Online (198.18.*)", "在线 (198.18.*)")
+                            : vm.tr("Offline", "离线"),
                         level: h.tunUp ? .ok : .danger
                     )
                 }
 
-                MetricRow(label: vm.tr("Pinned Routes & STUN Rules", "置顶路由与 STUN 规则")) {
+                MetricRow(label: vm.tr("Pinned & STUN Rules", "置顶与 STUN 规则")) {
                     StatusTag(text: h.localizedRulesDetail(in: vm.language), level: h.rulesPinned ? .ok : .warn)
                 }
 
-                MetricRow(label: vm.tr("Kill-Switch Daemon", "断网急停保镖")) {
+                MetricRow(label: vm.tr("Bodyguard Daemon", "系统保镖")) {
                     StatusTag(text: h.localizedBodyguardState(in: vm.language), level: h.bodyguardAlive ? .ok : .neutral)
                 }
 
                 Divider().opacity(0.2)
 
-                MetricRow(label: vm.tr("Timezone Consistency", "时区与出口一致性")) {
+                MetricRow(label: vm.tr("Timezone", "时区")) {
                     VStack(alignment: .trailing, spacing: 2) {
                         StatusTag(text: tzVerdict.summary, level: tzVerdict.level)
                         if !tzVerdict.detail.isEmpty {
@@ -1039,7 +1033,7 @@ struct MonitorPanelView: View {
                     }
                 }
 
-                MetricRow(label: vm.tr("Browser Language (Web / OAuth)", "浏览器语言（网页 / OAuth）")) {
+                MetricRow(label: vm.tr("Browser Language", "浏览器语言")) {
                     VStack(alignment: .trailing, spacing: 2) {
                         StatusTag(text: browserLangVerdict.summary, level: browserLangVerdict.level)
                         if !browserLangVerdict.detail.isEmpty {
@@ -1049,7 +1043,7 @@ struct MonitorPanelView: View {
                                 .multilineTextAlignment(.trailing)
                         }
                         if browserLangVerdict.level == .warn {
-                            Text(vm.tr("Manual: put English first in browser settings", "手动项：建议在浏览器语言设置中将英文置顶"))
+                            Text(vm.tr("Put English first in browser settings", "请在浏览器语言设置中将英文置顶"))
                                 .font(.system(size: 10.5))
                                 .foregroundStyle(.tertiary)
                                 .multilineTextAlignment(.trailing)
@@ -1057,7 +1051,7 @@ struct MonitorPanelView: View {
                     }
                 }
 
-                MetricRow(label: vm.tr("OS Language / Locale", "本机系统语言 / Locale")) {
+                MetricRow(label: vm.tr("OS Language", "系统语言")) {
                     VStack(alignment: .trailing, spacing: 2) {
                         StatusTag(text: machineLangVerdict.summary, level: machineLangVerdict.level)
                         if !machineLangVerdict.detail.isEmpty {
@@ -1067,7 +1061,7 @@ struct MonitorPanelView: View {
                                 .multilineTextAlignment(.trailing)
                         }
                         if machineLangVerdict.level == .warn {
-                            Text(vm.tr("Manual: Quick Fix does not change OS language", "手动项：一键修复不修改系统语言（对齐浏览器即可）"))
+                            Text(vm.tr("Quick Fix won't change OS language", "一键修复不改系统语言，对齐浏览器即可"))
                                 .font(.system(size: 10.5))
                                 .foregroundStyle(.tertiary)
                                 .multilineTextAlignment(.trailing)
@@ -1075,26 +1069,26 @@ struct MonitorPanelView: View {
                     }
                 }
 
-                MetricRow(label: vm.tr("Wi-Fi IPv6 Bypass Guard", "Wi-Fi IPv6 旁路防护")) {
+                MetricRow(label: "Wi-Fi IPv6") {
                     StatusTag(
-                        text: h.ipv6Off ? vm.tr("IPv6 Disabled", "已关闭 IPv6") : vm.tr("IPv6 Enabled", "IPv6 未关闭"),
+                        text: h.ipv6Off ? vm.tr("Disabled", "已关闭") : vm.tr("Enabled", "未关闭"),
                         level: h.ipv6Off ? .ok : .warn
                     )
                 }
 
-                MetricRow(label: vm.tr("Hardware & Font Fingerprint", "硬件与字体指纹")) {
+                MetricRow(label: vm.tr("Hardware & Fonts", "硬件与字体")) {
                     let hasCJK = !h.cjkFonts.isEmpty
                     let vmStr = h.localizedVmStatus(in: vm.language)
                     if h.isVirtualMachine {
                         StatusTag(text: vmStr, level: .warn)
                     } else if hasCJK {
                         StatusTag(
-                            text: vm.tr("\(vmStr) · \(h.cjkFonts.count) CJK Font(s)", "\(vmStr) · 含 \(h.cjkFonts.count) 款中文办公字体"),
+                            text: vm.tr("\(vmStr) · \(h.cjkFonts.count) CJK fonts", "\(vmStr) · \(h.cjkFonts.count) 款中文字体"),
                             level: .info
                         )
                     } else {
                         StatusTag(
-                            text: vm.tr("\(vmStr) · Clean Fonts", "\(vmStr) · 无额外地区字体"),
+                            text: vm.tr("\(vmStr) · Clean", "\(vmStr) · 正常"),
                             level: .ok
                         )
                     }
@@ -1103,23 +1097,23 @@ struct MonitorPanelView: View {
         }
     }
 
-    // MARK: - 5a. 内置 Clash 黄金标准分流防漏方案卡片（6 大支柱）
+    // MARK: - 5a. Clash 分流方案卡片（6 项）
 
     private var clashStandardCard: some View {
         let std = vm.clashStandard
         let pillars = std.pillars(in: vm.language)
         return GlassCard(equalHeight: false) {
             CardSectionHeader(
-                vm.tr("Built-in Clash Gold-Standard Anti-Leak Profile (6 Pillars)", "内置 Clash 黄金标准分流防漏方案（6 大支柱）"),
+                vm.tr("Clash Anti-Leak Profile (6)", "Clash 分流方案（6 项）"),
                 icon: "shield.checkered"
             ) {
                 HStack(spacing: 8) {
                     if vm.hostAuditLoading {
                         SkeletonBar(width: 90, height: 14)
                     } else if std.isFullyApplied {
-                        StatusTag(text: vm.tr("6 / 6 Active", "6 / 6 已完整启用"), level: .ok)
+                        StatusTag(text: vm.tr("6 / 6 Active", "6 / 6 正常"), level: .ok)
                     } else {
-                        StatusTag(text: vm.tr("\(std.enabledCount) / 6 Active", "已启用 \(std.enabledCount) / 6 项"), level: .warn)
+                        StatusTag(text: vm.tr("\(std.enabledCount) / 6 Active", "\(std.enabledCount) / 6 正常"), level: .warn)
                     }
 
                     let canApplyStd = !vm.hostAuditLoading && !std.isFullyApplied && !vm.standardBusy && !vm.fixBusy && !vm.netblock.busy
@@ -1128,7 +1122,7 @@ struct MonitorPanelView: View {
                             vm.applyClashStandard()
                         } label: {
                             Label(
-                                vm.tr("Apply Standard Profile", "一键套用此标准方案"),
+                                vm.tr("Apply Profile", "一键套用"),
                                 systemImage: "sparkles.rectangle.stack"
                             )
                             .font(.system(size: 11.5, weight: .semibold))
@@ -1140,8 +1134,8 @@ struct MonitorPanelView: View {
                         Button {} label: {
                             Label(
                                 vm.standardBusy
-                                    ? vm.tr("Deploying…", "正在部署…")
-                                    : (std.isFullyApplied ? vm.tr("Standard Active", "标准方案已生效") : vm.tr("Checking…", "检测中…")),
+                                    ? vm.tr("Applying…", "套用中…")
+                                    : (std.isFullyApplied ? vm.tr("Active", "已启用") : vm.tr("Checking…", "检测中…")),
                                 systemImage: "sparkles.rectangle.stack"
                             )
                             .font(.system(size: 11.5, weight: .medium))
@@ -1155,8 +1149,8 @@ struct MonitorPanelView: View {
             }
 
             Text(vm.tr(
-                "After importing your proxy subscription in Clash Verge, click 'Apply Standard Profile' to automatically deploy fail-closed groups, STUN port locks, dual-stack Split-DNS, and clean domestic split-tunneling (existing configs backed up to ~/.claude-cli-monitor/backups/):",
-                "新电脑安装 Clash Verge 并导入订阅后，点「一键套用此标准方案」即可自动写入整套防直连逃逸、STUN 端口封堵、双栈防污染 DNS 与国内外精准分流规则（保留原有自定义直连项并自动备份到 ~/.claude-cli-monitor/backups/）："
+                "Configures fail-closed groups, STUN locks, Split-DNS & domestic bypass (backups in ~/.claude-cli-monitor/backups/).",
+                "自动配置防直连逃逸、STUN 端口、Split-DNS 与国内分流（原配置备份至 ~/.claude-cli-monitor/backups/）。"
             ))
             .font(.system(size: 11.5))
             .foregroundStyle(.secondary)
@@ -1209,7 +1203,7 @@ struct MonitorPanelView: View {
         let pendingCount = items.filter(\.needsFix).count
         return GlassCard(equalHeight: false) {
             CardSectionHeader(
-                vm.tr("Quick Fix Transparent Checklist (5 Steps)", "一键修复工作内容清单（共 5 项）"),
+                vm.tr("Quick Fix (5 Steps)", "一键修复（5 项）"),
                 icon: "wand.and.stars"
             ) {
                 HStack(spacing: 8) {
@@ -1218,21 +1212,21 @@ struct MonitorPanelView: View {
                     } else if pendingCount > 0 {
                         StatusTag(text: vm.tr("\(pendingCount) Pending", "\(pendingCount) 项待修复"), level: .warn)
                     } else {
-                        StatusTag(text: vm.tr("All Ready", "全部已就绪"), level: .ok)
+                        StatusTag(text: vm.tr("All Ready", "全部就绪"), level: .ok)
                     }
                     let canRunFix = !vm.hostAuditLoading && pendingCount > 0 && !vm.fixBusy && !vm.netblock.busy && !vm.standardBusy
                     if canRunFix {
                         Button {
                             vm.runOneClickFix()
                         } label: {
-                            Text(vm.tr("Run Quick Fix", "立即执行修复"))
+                            Text(vm.tr("Run Fix", "执行修复"))
                                 .font(.system(size: 11.5, weight: .semibold))
                         }
                         .adaptiveGlassButton(prominent: true)
                         .controlSize(.small)
                     } else {
                         Button {} label: {
-                            Text(vm.fixBusy ? vm.tr("Fixing…", "正在修复…") : vm.tr("No Fix Needed", "无需修复"))
+                            Text(vm.fixBusy ? vm.tr("Fixing…", "修复中…") : vm.tr("No Fix Needed", "无需修复"))
                                 .font(.system(size: 11.5, weight: .medium))
                         }
                         .adaptiveGlassButton()
@@ -1244,8 +1238,8 @@ struct MonitorPanelView: View {
             }
 
             Text(vm.tr(
-                "Quick Fix only touches items marked as needing repair, preserving your proxy groups, custom rules, and Claude Code credentials:",
-                "一键修复仅针对下述标记为「待修复」的项目执行，保留你的现有代理组划分、自定义直连规则与 Claude Code 登录凭证："
+                "Only fixes pending items; preserves proxy groups, custom rules & credentials.",
+                "仅处理「待修复」项，保留现有代理组、自定义规则与登录态。"
             ))
             .font(.system(size: 11.5))
             .foregroundStyle(.secondary)
@@ -1297,27 +1291,27 @@ struct MonitorPanelView: View {
             }
 
             if !vm.repairLogs.isEmpty {
-                RepairLogBoxView(vm: vm, title: vm.tr("Latest Repair Execution Log", "最近一次修复执行日志"))
+                RepairLogBoxView(vm: vm, title: vm.tr("Repair Log", "修复日志"))
             }
 
             Text(vm.tr(
-                "Note: When timezone or IPv6 is updated, macOS DNS cache (dscacheutil -flushcache) is flushed automatically before re-checking.",
-                "附注：当时区或 IPv6 发生修改后，会自动顺带执行一次 macOS 本地 DNS 缓存刷新（dscacheutil -flushcache）并重跑面板检测，零副作用。"
+                "Note: Updating timezone or IPv6 also flushes DNS cache and re-checks.",
+                "注：修改时区或 IPv6 后会自动刷新 DNS 缓存并复检。"
             ))
             .font(.system(size: 11))
             .foregroundStyle(.tertiary)
         }
     }
 
-    // MARK: - 6. 底部卡片：Claude AI 出口 IP 本地历史记录
+    // MARK: - 6. 底部卡片：出口 IP 历史
 
     private var ipHistoryCard: some View {
         GlassCard(equalHeight: false) {
-            CardSectionHeader(vm.tr("Claude AI Exit IP Local History", "Claude AI 出口 IP 历史记录"), icon: "clock.arrow.circlepath") {
+            CardSectionHeader(vm.tr("Exit IP History", "出口 IP 历史"), icon: "clock.arrow.circlepath") {
                 HStack(spacing: 10) {
                     Text(vm.tr(
-                        "\(vm.ipHistory.count) record(s) · 100% local storage, zero telemetry",
-                        "\(vm.ipHistory.count) 条记录 · 100% 本地隐私存储，零远端上报"
+                        "\(vm.ipHistory.count) · Local only",
+                        "\(vm.ipHistory.count) 条 · 仅存本地"
                     ))
                     .font(.system(size: 11))
                     .foregroundStyle(.secondary)
@@ -1333,13 +1327,10 @@ struct MonitorPanelView: View {
             }
 
             if vm.ipHistory.isEmpty {
-                Text(vm.tr(
-                    "No history yet (recorded locally once initial Claude exit check completes)",
-                    "暂无历史记录（完成首次 Claude 出口探测后自动记录本地快照）"
-                ))
-                .font(.system(size: 12))
-                .foregroundStyle(.secondary)
-                .padding(.vertical, 4)
+                Text(vm.tr("No history yet", "暂无记录"))
+                    .font(.system(size: 12))
+                    .foregroundStyle(.secondary)
+                    .padding(.vertical, 4)
             } else {
                 VStack(spacing: 6) {
                     ForEach(Array(vm.ipHistory.enumerated()), id: \.element.id) { idx, entry in
@@ -1388,8 +1379,8 @@ struct NoSubscriptionInlineHintView: View {
                 .font(.system(size: 12))
                 .foregroundStyle(.orange)
             Text(noSubImported
-                ? vm.tr("Prerequisite missing: import & select a subscription in Clash Verge first.", "前置条件缺失：请先在 Clash Verge 导入并选中订阅，规则才能加载到内核。")
-                : vm.tr("Prerequisite missing: select an active subscription in Clash Verge first.", "前置条件缺失：请先在 Clash Verge 选中一个订阅，规则才能加载到内核。")
+                ? vm.tr("Import & select a subscription in Clash Verge first.", "请先在 Clash Verge 导入并选中订阅，规则才能生效。")
+                : vm.tr("Select an active subscription in Clash Verge first.", "请先在 Clash Verge 选中一个订阅，规则才能生效。")
             )
             .font(.system(size: 11.5, weight: .medium))
             .foregroundStyle(.primary.opacity(0.9))
@@ -1471,11 +1462,11 @@ struct RepairChecklistSheet: View {
                     .font(.system(size: 18, weight: .semibold))
                     .foregroundStyle(.blue)
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(vm.tr("Quick Fix Checklist (5 Steps)", "一键修复工作清单（共 5 项）"))
+                    Text(vm.tr("Quick Fix (5 Steps)", "一键修复（5 项）"))
                         .font(.system(size: 16, weight: .bold))
                     Text(vm.tr(
-                        "Repairs only items currently flagged, keeping existing proxy groups & custom direct rules intact.",
-                        "自动检测并仅修改当前标记为「待修复」的项目，保留现有代理组划分与自定义直连规则。"
+                        "Fixes pending items only; keeps proxy groups & custom rules.",
+                        "仅处理「待修复」项，保留现有代理组与自定义规则。"
                     ))
                     .font(.system(size: 12))
                     .foregroundStyle(.secondary)
@@ -1553,7 +1544,7 @@ struct RepairChecklistSheet: View {
                     }
 
                     if !vm.repairLogs.isEmpty {
-                        RepairLogBoxView(vm: vm, title: vm.tr("Repair Progress & Logs", "执行进度与日志"))
+                        RepairLogBoxView(vm: vm, title: vm.tr("Repair Log", "修复日志"))
                     }
                 }
                 .padding(18)
@@ -1565,8 +1556,8 @@ struct RepairChecklistSheet: View {
                 let pending = vm.repairPlanItems.filter(\.needsFix).count
                 let canRunSheetFix = !vm.hostAuditLoading && pending > 0 && !vm.fixBusy && !vm.netblock.busy && !vm.standardBusy
                 Text(pending > 0
-                    ? vm.tr("\(pending) item(s) need repair", "当前共 \(pending) 项需要修复")
-                    : vm.tr("All items are healthy — no repair needed", "当前所有检查项均已就绪，无需执行修复"))
+                    ? vm.tr("\(pending) pending", "\(pending) 项待修复")
+                    : vm.tr("All ready", "全部就绪，无需修复"))
                     .font(.system(size: 12))
                     .foregroundStyle(.secondary)
 
@@ -1581,13 +1572,13 @@ struct RepairChecklistSheet: View {
                     Button {
                         vm.runOneClickFix()
                     } label: {
-                        Label(vm.tr("Run Quick Fix", "立即执行修复"), systemImage: "wand.and.stars")
+                        Label(vm.tr("Run Fix", "执行修复"), systemImage: "wand.and.stars")
                             .font(.system(size: 12.5, weight: .semibold))
                     }
                     .adaptiveGlassButton(prominent: true)
                 } else {
                     Button {} label: {
-                        Label(vm.fixBusy ? vm.tr("Fixing…", "正在执行修复…") : vm.tr("No Fix Needed", "无需修复"), systemImage: "wand.and.stars")
+                        Label(vm.fixBusy ? vm.tr("Fixing…", "修复中…") : vm.tr("No Fix Needed", "无需修复"), systemImage: "wand.and.stars")
                             .font(.system(size: 12.5, weight: .medium))
                     }
                     .adaptiveGlassButton()
@@ -1602,7 +1593,7 @@ struct RepairChecklistSheet: View {
     }
 }
 
-// MARK: - 5 种环境状态与顶部菜单栏图标说明弹窗
+// MARK: - 状态说明弹窗
 
 struct StatusLegendSheet: View {
     let currentHealth: OverallHealth
@@ -1616,11 +1607,11 @@ struct StatusLegendSheet: View {
                     .font(.system(size: 19, weight: .semibold))
                     .foregroundStyle(.blue)
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(L10n.tr("Health States & Menu Bar Icon Legend (5 States)", "环境状态与系统菜单栏图标说明（共 5 种状态）", lang: lang))
+                    Text(L10n.tr("Status Legend", "状态说明", lang: lang))
                         .font(.system(size: 16, weight: .bold))
                     Text(L10n.tr(
-                        "The status pill and the macOS menu bar `>_` shield icon reflect these 5 states in real time:",
-                        "面板左上角状态标签与 macOS 顶部菜单栏 `>_` 盾牌图标实时同步以下 5 种工作状态：",
+                        "Dashboard badge and menu bar icon show 5 states:",
+                        "面板状态与菜单栏盾牌图标对应以下 5 种状态：",
                         lang: lang
                     ))
                     .font(.system(size: 12))
@@ -1708,14 +1699,14 @@ struct StatusLegendSheet: View {
 
             HStack {
                 Text(L10n.tr(
-                    "Tip: Left-click the menu bar icon to toggle this dashboard; right-click for quick actions.",
-                    "提示：左键点击顶部菜单栏图标可随时呼出/收起本面板，右键可打开快捷操作菜单。",
+                    "Left-click menu bar icon to toggle panel; right-click for menu.",
+                    "左键图标开/关面板，右键打开快捷菜单。",
                     lang: lang
                 ))
                 .font(.system(size: 11.5))
                 .foregroundStyle(.secondary)
                 Spacer()
-                Button(L10n.tr("Got It", "知道了", lang: lang)) {
+                Button(L10n.tr("Done", "关闭", lang: lang)) {
                     dismiss()
                 }
                 .adaptiveGlassButton(prominent: true)

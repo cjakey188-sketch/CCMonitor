@@ -424,7 +424,7 @@ struct MonitorModelTests {
         )
         expect(noSubAlert.menuBarAlertText == "⚠️ 无订阅", "Clash Verge 无订阅时菜单栏直接提示「⚠️ 无订阅」")
 
-        expect(decoupledAudit.localizedBodyguardState(in: .zh).contains("内置哨兵"), "未装独立保镖时提示可使用内置哨兵")
+        expect(decoupledAudit.localizedBodyguardState(in: .zh).contains("可选"), "未装独立保镖时标为可选")
     }
 
     static func testAlertDecisionEngine() {

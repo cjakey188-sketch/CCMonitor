@@ -110,8 +110,8 @@ final class MonitorAppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegat
         guard let button = statusItem?.button else { return }
         button.image = MenuBarIconRenderer.makeStatusImage(health: health)
         button.toolTip = vm.tr(
-            "CCMonitor (Left-click: Dashboard, Right-click: Quick Menu)",
-            "CCMonitor（左键打开面板，右键快捷操作）"
+            "CCMonitor (Left-click: Panel, Right-click: Menu)",
+            "CCMonitor（左键开面板 · 右键菜单）"
         )
         panelWindow?.title = "CCMonitor"
 
@@ -187,8 +187,8 @@ final class MonitorAppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegat
 
         let blocked = vm.netblock.applied || vm.netblock.blockedInFile
         let netTitle = blocked
-            ? vm.tr("Restore Terminal Claude CLI Network", "恢复终端 Claude CLI 联网")
-            : vm.tr("Cut Terminal Claude CLI Network", "切断终端 Claude CLI 联网")
+            ? vm.tr("Restore CLI Network", "恢复 CLI 联网")
+            : vm.tr("Cut CLI Network", "切断 CLI 联网")
         let netItem = NSMenuItem(title: netTitle, action: #selector(menuToggleNetblock), keyEquivalent: "")
         netItem.target = self
         menu.addItem(netItem)
@@ -205,7 +205,7 @@ final class MonitorAppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegat
         menu.addItem(.separator())
 
         let quitItem = NSMenuItem(
-            title: vm.tr("Quit CCMonitor", "退出 CCMonitor"),
+            title: vm.tr("Quit", "退出"),
             action: #selector(menuQuitApp),
             keyEquivalent: "q"
         )

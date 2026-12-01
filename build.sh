@@ -7,7 +7,7 @@ ROOT="$(CDPATH= cd "$(dirname "$0")" && pwd)"
 OUT_DIR="${1:-$ROOT/build}"
 APP_NAME="CCMonitor.app"
 APP_BUNDLE="$OUT_DIR/$APP_NAME"
-APP_VERSION="${APP_VERSION:-1.0.3}"
+APP_VERSION="${APP_VERSION:-1.0.4}"
 UNIVERSAL="${UNIVERSAL:-1}"
 MIN_MACOS="${MIN_MACOS:-14.0}"
 

@@ -139,73 +139,53 @@ enum OverallHealth: Equatable, Sendable {
         [
             HealthLegendItem(
                 health: .safe,
-                badgeLabel: L10n.tr("Green Dot · Adaptive Shield", "绿点 · 自适应盾牌", lang: lang),
+                badgeLabel: L10n.tr("Green Dot", "绿点", lang: lang),
                 summary: L10n.tr(
-                    "Proxy core & TUN (198.18.*) are active, Claude exit IP is in a supported region with a good Trust Score, zero DNS/UDP leaks, and timezone/language/pinned rules are consistent.",
-                    "代理内核与 TUN (198.18.*) 在线接管，Claude 出口位于支持地区且信任评分良好，无 DNS / WebRTC UDP 泄漏，时区、语言及置顶规则均正常。",
+                    "Proxy, TUN, exit IP, leaks, and rules are all healthy.",
+                    "代理、TUN、出口 IP、防漏与规则均正常。",
                     lang: lang
                 ),
-                menuBarBehavior: L10n.tr(
-                    "Quietly displays only the shield icon in the menu bar without extra text.",
-                    "顶部菜单栏仅安静展示纯图标，不附带多余地区字母。",
-                    lang: lang
-                )
+                menuBarBehavior: L10n.tr("Icon only.", "仅显示纯图标。", lang: lang)
             ),
             HealthLegendItem(
                 health: .checking,
-                badgeLabel: L10n.tr("Cyan Dot · Adaptive Shield", "青蓝点 · 自适应盾牌", lang: lang),
+                badgeLabel: L10n.tr("Cyan Dot", "青蓝点", lang: lang),
                 summary: L10n.tr(
-                    "Concurrently probing 3-way split exits (Domestic / Cloudflare / Claude), IP purity score, DNS & STUN leak checks, and local Claude Code CLI diagnostics.",
-                    "正在并发探测三路分流出口（国内 / Cloudflare / Claude）、IP 纯净度评分、DNS 与 STUN 防漏以及本机 Claude Code CLI 状态。",
+                    "Probing exit IPs, DNS/UDP leaks, and host status.",
+                    "正在检测出口 IP、DNS/UDP 与本机状态。",
                     lang: lang
                 ),
-                menuBarBehavior: L10n.tr(
-                    "Shows a cyan indicator dot until all probes settle.",
-                    "顶部菜单栏展示青蓝色状态圆点图标，检测完成后自动切回对应结果。",
-                    lang: lang
-                )
+                menuBarBehavior: L10n.tr("Cyan dot while checking.", "显示青蓝圆点，完成后切回。", lang: lang)
             ),
             HealthLegendItem(
                 health: .warning,
-                badgeLabel: L10n.tr("Orange Dot · Orange Shield", "橙点 · 橙色盾牌", lang: lang),
+                badgeLabel: L10n.tr("Orange Dot", "橙点", lang: lang),
                 summary: L10n.tr(
-                    "Connected, but with moderate environment drift: timezone mismatch, Wi-Fi IPv6 enabled, missing pinned or STUN rules, domestic DNS resolver detected, low Trust Score, or CLI env overrides.",
-                    "基本连通可用，但存在中度环境偏差：如本机时区与出口不一致、Wi-Fi IPv6 未关闭、置顶或 STUN 端口规则缺失、DNS 疑似走国内解析、出口评分偏低，或 CLI 存在环境变量分流覆盖。",
+                    "Minor drift: timezone, IPv6, missing rules, DNS, low score, or env overrides.",
+                    "存在偏差：时区、IPv6、规则缺失、DNS、评分偏低或环境变量覆盖。",
                     lang: lang
                 ),
-                menuBarBehavior: L10n.tr(
-                    "Posts a soft banner alert and shows a concise orange reason next to the menu bar icon.",
-                    "发送轻提示通知，并在菜单栏图标旁显示橙色简短原因（如 ⚡ 时区不符）。",
-                    lang: lang
-                )
+                menuBarBehavior: L10n.tr("Soft alert + short orange tag.", "轻通知，图标旁显示橙色简短原因。", lang: lang)
             ),
             HealthLegendItem(
                 health: .danger,
-                badgeLabel: L10n.tr("Red Dot · Red Shield", "红点 · 红色盾牌", lang: lang),
+                badgeLabel: L10n.tr("Red Dot", "红点", lang: lang),
                 summary: L10n.tr(
-                    "Critical anti-leak or risk line breached: TUN adapter dropped, proxy stopped, Claude exit landed in a restricted region (CN/HK/etc.), STUN exposed a non-proxy UDP IP, or endpoint unreachable.",
-                    "触发风控或防漏红线：如 TUN 虚拟网卡掉线、代理客户端停止运行、Claude 出口落入 CN/HK 等受限区域、STUN 发现真实 UDP IP 暴露，或出口完全不可达。",
+                    "Critical risk: proxy/TUN down, restricted exit (CN/HK), UDP leak, or unreachable.",
+                    "高危风险：代理/TUN 离线、受限地区出口（CN/HK）、UDP 泄漏或不可达。",
                     lang: lang
                 ),
-                menuBarBehavior: L10n.tr(
-                    "Immediately plays an alert sound, delivers a time-sensitive notification, and highlights a red warning in the menu bar.",
-                    "立即触发高优先级系统通知与警示音，菜单栏醒目红字告警（如 ⚠️ TUN掉线 / ⚠️ 受限区）。",
-                    lang: lang
-                )
+                menuBarBehavior: L10n.tr("Alert sound + notification + red badge.", "警示音 + 系统通知 + 图标红字。", lang: lang)
             ),
             HealthLegendItem(
                 health: .cliBlocked,
-                badgeLabel: L10n.tr("Barred Orange Dot · Orange Shield", "带横杠橙点 · 橙色盾牌", lang: lang),
+                badgeLabel: L10n.tr("Barred Orange Dot", "禁行橙点", lang: lang),
                 summary: L10n.tr(
-                    "CLI network kill-switch is intentionally active. Top-priority PROCESS-NAME,claude,REJECT blocks only terminal claude traffic while keeping browsers and other apps online.",
-                    "已主动开启「切断 CLI 联网」保护闸门，Clash 顶层 PROCESS-NAME,claude,REJECT 规则生效中，仅拦截终端 claude 进程出网，不影响浏览器与其他应用。",
+                    "Terminal claude traffic is blocked via REJECT; other apps remain online.",
+                    "已切断终端 claude 联网，不影响浏览器与其他应用。",
                     lang: lang
                 ),
-                menuBarBehavior: L10n.tr(
-                    "Shows an orange barred badge and 'CLI Blocked' label in the menu bar.",
-                    "菜单栏显示橙色禁行横杠圆点与「断网保护」标记，提醒当前终端 CLI 处于安全断网态。",
-                    lang: lang
-                )
+                menuBarBehavior: L10n.tr("Barred orange dot + 'CLI Blocked'.", "显示禁行橙点与「断网保护」。", lang: lang)
             ),
         ]
     }
@@ -798,60 +778,60 @@ struct ClashStandardStatus: Codable, Equatable, Sendable {
         [
             ClashStandardPillar(
                 id: "tun",
-                title: L10n.tr("TUN Adapter & DNS Hijack", "TUN 虚拟网卡与 DNS 接管", lang: lang),
+                title: L10n.tr("TUN & DNS", "TUN 与 DNS 接管", lang: lang),
                 subtitle: L10n.tr(
-                    "Locks enable_tun_mode & enable_dns_settings on in verge.yaml",
-                    "verge.yaml 锁定 enable_tun_mode 与 enable_dns_settings 开启",
+                    "Enables enable_tun_mode & enable_dns_settings in verge.yaml",
+                    "verge.yaml 开启 enable_tun_mode 与 enable_dns_settings",
                     lang: lang
                 ),
                 enabled: tunEnabled
             ),
             ClashStandardPillar(
                 id: "failclosed",
-                title: L10n.tr("Fail-Closed Proxy Groups", "Fail-Closed 禁直连逃逸代理组", lang: lang),
+                title: L10n.tr("Fail-Closed Groups", "防直连逃逸代理组", lang: lang),
                 subtitle: L10n.tr(
-                    "Builds a DIRECT-free Claude group, strips DIRECT from primary/GLOBAL groups & sanitizes sub-rules",
-                    "自动建立无 DIRECT 的 Claude 组，剥离主代理组与 GLOBAL 组中的 DIRECT 并净化 sub-rules",
+                    "Creates DIRECT-free Claude group; cleans primary/GLOBAL & sub-rules",
+                    "建立无 DIRECT 的 Claude 组，清理主组/GLOBAL 直连与 sub-rules",
                     lang: lang
                 ),
                 enabled: failClosedGroup
             ),
             ClashStandardPillar(
                 id: "domains",
-                title: L10n.tr("15 Pinned Claude & Ecosystem Domains", "Claude 全家族 + MCP + 生态 15 域名置顶", lang: lang),
+                title: L10n.tr("15 Pinned Domains", "15 域名置顶", lang: lang),
                 subtitle: L10n.tr(
-                    "Forces claude.ai / anthropic.com / MCP / Turnstile / Stripe / Intercom / Datadog through proxy",
-                    "claude.ai / anthropic.com / MCP / Turnstile / Stripe / Intercom / Datadog 强制走代理",
+                    "Pins claude.ai, anthropic.com, MCP, Stripe & Turnstile to proxy",
+                    "claude.ai、anthropic.com、MCP 与支付/验证域名强制走代理",
                     lang: lang
                 ),
                 enabled: domainsPinned
             ),
             ClashStandardPillar(
                 id: "stun",
-                title: L10n.tr("Pinned WebRTC / STUN Ports & Domains", "WebRTC / STUN 协议端口 + 域名双置顶", lang: lang),
+                title: L10n.tr("Pinned STUN Ports", "STUN 端口置顶", lang: lang),
                 subtitle: L10n.tr(
-                    "Places DST-PORT 3478/5349/19302 above domestic rules to block UDP real-IP leaks",
-                    "DST-PORT 3478/5349/19302 高于任何国内直连规则，彻底封堵浏览器 UDP 真实 IP 暴露",
+                    "Places DST-PORT 3478/5349/19302 above domestic rules",
+                    "DST-PORT 3478/5349/19302 高于国内规则，防 UDP 泄漏",
                     lang: lang
                 ),
                 enabled: stunPortsPinned
             ),
             ClashStandardPillar(
                 id: "dns",
-                title: L10n.tr("Dual-Stack Split-DNS & TLS/QUIC Sniffer", "双栈防污染 Split-DNS + TLS/QUIC 嗅探", lang: lang),
+                title: L10n.tr("Split-DNS & Sniffer", "Split-DNS 与嗅探", lang: lang),
                 subtitle: L10n.tr(
-                    "Fake-IP (198.18.0.1/16) + domestic DoH for direct routes + tunneled DoH for global traffic",
-                    "Fake-IP (198.18.0.1/16) + 国内阿里/腾讯 DoH + 海外经代理隧道 DoH + Sniffer",
+                    "Fake-IP (198.18.0.1/16) + split DoH + TLS/QUIC sniffer",
+                    "Fake-IP (198.18.0.1/16) + 国内外分流 DoH + TLS/QUIC 嗅探",
                     lang: lang
                 ),
                 enabled: splitDnsAndSniffer
             ),
             ClashStandardPillar(
                 id: "split",
-                title: L10n.tr("Curated Domestic List + direct/cncidr Split", "国内主流白名单 + direct/cncidr 高速直连分流", lang: lang),
+                title: L10n.tr("Domestic Split", "国内直连分流", lang: lang),
                 subtitle: L10n.tr(
-                    "Routes domestic traffic directly at full speed while keeping global & Claude traffic tunneled",
-                    "国内网站与 IP 段直连不耗节点流量，海外与 Claude 生态稳定走代理隧道",
+                    "Direct routing for domestic list + direct/cncidr; rest via proxy",
+                    "国内白名单与 direct/cncidr 直连，其余海外流量走代理",
                     lang: lang
                 ),
                 enabled: chinaSplitTunnel
@@ -911,102 +891,102 @@ enum RepairPlanBuilder {
         let ipv6NeedsFix = !audit.ipv6Off
 
         let noProfileLabel = subCount == 0
-            ? L10n.tr("Import Subscription in Clash Verge First", "需先在 Clash Verge 导入订阅", lang: lang)
-            : L10n.tr("Select Subscription in Clash Verge First", "需先在 Clash Verge 选中订阅", lang: lang)
+            ? L10n.tr("Import Subscription First", "请先导入订阅", lang: lang)
+            : L10n.tr("Select Subscription First", "请先选中订阅", lang: lang)
 
         let domainStatusText: String
         if !domainNeedsFix {
-            domainStatusText = L10n.tr("Pinned", "域名规则已置顶", lang: lang)
+            domainStatusText = L10n.tr("Pinned", "已置顶", lang: lang)
         } else if noProfile {
             domainStatusText = noProfileLabel
         } else {
-            domainStatusText = L10n.tr("Pending Pin", "待写入置顶", lang: lang)
+            domainStatusText = L10n.tr("Pending", "待置顶", lang: lang)
         }
 
         let stunStatusText: String
         if !stunNeedsFix {
-            stunStatusText = L10n.tr("STUN Pinned", "STUN 端口已置顶", lang: lang)
+            stunStatusText = L10n.tr("Pinned", "已置顶", lang: lang)
         } else if noProfile {
             stunStatusText = noProfileLabel
         } else if !missingPorts.isEmpty && missingPorts.count < 3 {
             let portStr = missingPorts.joined(separator: "/")
-            stunStatusText = L10n.tr("Missing STUN (\(portStr))", "待补齐 STUN (\(portStr))", lang: lang)
+            stunStatusText = L10n.tr("Missing \(portStr)", "缺 \(portStr)", lang: lang)
         } else {
-            stunStatusText = L10n.tr("Pending STUN Pin", "待补齐 STUN 端口置顶", lang: lang)
+            stunStatusText = L10n.tr("Pending", "待置顶", lang: lang)
         }
 
         let tzStatusText: String
         if tzNeedsFix {
-            tzStatusText = L10n.tr("Sync → \(tzClean)", "待对齐 → \(tzClean)", lang: lang)
+            tzStatusText = L10n.tr("→ \(tzClean)", "→ \(tzClean)", lang: lang)
         } else if tzCannotAutoAlign {
-            tzStatusText = L10n.tr("Cannot Auto-Align (No Exact TZ)", "无法自动对齐（缺精确出口时区）", lang: lang)
+            tzStatusText = L10n.tr("Manual (No Exact TZ)", "缺精确时区", lang: lang)
         } else {
-            tzStatusText = L10n.tr("Matched (Skip)", "时区已一致（跳过）", lang: lang)
+            tzStatusText = L10n.tr("Matched", "已一致", lang: lang)
         }
 
         return [
             RepairPlanItem(
                 id: 1,
-                title: L10n.tr("Start Proxy Core & Restore TUN Adapter", "启动代理客户端并恢复 TUN 虚拟网卡", lang: lang),
+                title: L10n.tr("Start Proxy & Restore TUN", "启动代理并恢复 TUN", lang: lang),
                 actionDetail: L10n.tr(
-                    "Checks Clash Verge core health; if enable_tun_mode was reset to false in verge.yaml, restores it to true and waits for 198.18.* interface.",
-                    "检测 Clash Verge 内核是否在线；若 verge.yaml 中 enable_tun_mode 被重置为 false，自动改回 true 并等待 198.18.* 虚拟网卡接管。",
+                    "Starts Clash Verge, restores enable_tun_mode if off, and waits for 198.18.*.",
+                    "启动 Clash Verge，若 TUN 被关则改回 true 并等待 198.18.* 上线。",
                     lang: lang
                 ),
                 targetScope: "Clash Verge / verge.yaml",
                 requiresAdmin: false,
                 needsFix: tunNeedsFix,
                 currentStatusText: tunNeedsFix
-                    ? L10n.tr("Needs Fix (Core/TUN offline)", "待修复（内核或 TUN 未就绪）", lang: lang)
-                    : L10n.tr("Online (Skip)", "已在线（跳过）", lang: lang)
+                    ? L10n.tr("Pending", "待修复", lang: lang)
+                    : L10n.tr("Online", "已在线", lang: lang)
             ),
             RepairPlanItem(
                 id: 2,
-                title: L10n.tr("Pin 15 Claude & Ecosystem Domains", "智能置顶 Claude 全家族与生态依赖域名", lang: lang),
+                title: L10n.tr("Pin 15 Claude Domains", "置顶 15 个 Claude 域名", lang: lang),
                 actionDetail: L10n.tr(
-                    "Preserves existing proxy groups & custom direct rules while pinning Claude, MCP, and Turnstile/Stripe/Intercom/Datadog domains.",
-                    "保留你现有的代理组划分与自定义直连规则，确保 Claude 核心、MCP 与 Turnstile/Stripe/Intercom/Datadog 生态域名置顶走代理。",
+                    "Pins Claude, MCP & ecosystem domains while keeping custom rules.",
+                    "置顶 Claude、MCP 及生态域名，保留现有代理组与自定义规则。",
                     lang: lang
                 ),
-                targetScope: "Merge.yaml / Script.js / Live Kernel",
+                targetScope: "Merge.yaml / Script.js",
                 requiresAdmin: false,
                 needsFix: domainNeedsFix,
                 currentStatusText: domainStatusText
             ),
             RepairPlanItem(
                 id: 3,
-                title: L10n.tr("Pin WebRTC / STUN Ports (3478 / 5349 / 19302)", "智能补全 WebRTC / STUN 协议端口置顶（3478 / 5349 / 19302）", lang: lang),
+                title: L10n.tr("Pin STUN Ports (3478/5349/19302)", "置顶 STUN 端口 (3478/5349/19302)", lang: lang),
                 actionDetail: L10n.tr(
-                    "Places DST-PORT 3478/5349/19302 ahead of domestic bypass rules and verifies them against live Mihomo /rules.",
-                    "在保留原有自定义分流脚本与私有直连域名的前提下，将 DST-PORT 3478/5349/19302 置顶并复检内核实时规则生效。",
+                    "Places STUN ports above domestic rules and verifies live Mihomo /rules.",
+                    "将 3 组 STUN 端口置顶于国内规则前，热重载并复检内核规则。",
                     lang: lang
                 ),
-                targetScope: "Merge.yaml + Script.js (UDP 3478/5349/19302)",
+                targetScope: "Merge.yaml + Script.js",
                 requiresAdmin: false,
                 needsFix: stunNeedsFix,
                 currentStatusText: stunStatusText
             ),
             RepairPlanItem(
                 id: 4,
-                title: L10n.tr("Sync System Timezone to Claude Exit", "同步系统时区至当前 Claude 出口时区", lang: lang),
+                title: L10n.tr("Align System Timezone", "对齐系统时区", lang: lang),
                 actionDetail: tzClean.isEmpty
                     ? (tzCannotAutoAlign
                         ? L10n.tr(
-                            "Exit IP is in a multi-timezone country without an exact IANA timezone; skipping auto-alignment to avoid setting the wrong coast.",
-                            "出口位于跨时区国家且未拿到精确 IANA 时区，为避免误改到错误城市，不会自动修改系统时区。",
+                            "Multi-timezone country without exact IANA timezone; skipping auto-align.",
+                            "跨时区国家且无精确出口时区，跳过自动修改。",
                             lang: lang
                         )
                         : L10n.tr(
-                            "Reads current Claude AI exit timezone and aligns system timezone via systemsetup.",
-                            "读取当前 Claude AI 出口所在时区，不一致时调用 systemsetup -settimezone 同步锁定。",
+                            "Syncs system timezone to Claude exit timezone.",
+                            "按当前 Claude 出口时区同步本机时区。",
                             lang: lang
                         ))
                     : L10n.tr(
-                        "Aligns local timezone (\(audit.localTimezone)) to exit timezone \(tzClean).",
-                        "将本机时区（当前 \(audit.localTimezone)）对齐至出口目标时区 \(tzClean)。",
+                        "Syncs \(audit.localTimezone) → \(tzClean).",
+                        "将本机 \(audit.localTimezone) 对齐至 \(tzClean)。",
                         lang: lang
                     ),
-                targetScope: "/usr/sbin/systemsetup -settimezone",
+                targetScope: "systemsetup -settimezone",
                 requiresAdmin: true,
                 needsFix: tzNeedsFix,
                 currentStatusText: tzStatusText,
@@ -1014,18 +994,18 @@ enum RepairPlanBuilder {
             ),
             RepairPlanItem(
                 id: 5,
-                title: L10n.tr("Disable Wi-Fi IPv6 Bypass", "关闭 Wi-Fi IPv6 防双栈旁路泄漏", lang: lang),
+                title: L10n.tr("Disable Wi-Fi IPv6", "关闭 Wi-Fi IPv6", lang: lang),
                 actionDetail: L10n.tr(
-                    "Runs networksetup -setv6off Wi-Fi to prevent dual-stack IPv6 traffic from bypassing the IPv4 tunnel.",
-                    "执行 networksetup -setv6off Wi-Fi，防止系统通过物理网卡 IPv6 绕过代理隧道直连。",
+                    "Disables Wi-Fi IPv6 to prevent dual-stack tunnel bypass.",
+                    "关闭 Wi-Fi IPv6，避免双栈流量绕过隧道。",
                     lang: lang
                 ),
                 targetScope: "networksetup -setv6off Wi-Fi",
                 requiresAdmin: true,
                 needsFix: ipv6NeedsFix,
                 currentStatusText: ipv6NeedsFix
-                    ? L10n.tr("Disable IPv6", "待关闭 IPv6", lang: lang)
-                    : L10n.tr("IPv6 Off (Skip)", "IPv6 已关闭（跳过）", lang: lang)
+                    ? L10n.tr("Pending", "待关闭", lang: lang)
+                    : L10n.tr("Disabled", "已关闭", lang: lang)
             ),
         ]
     }
@@ -1339,9 +1319,9 @@ struct HostCLIAuditSnapshot: Codable, Equatable, Sendable {
 
     func localizedBodyguardState(in lang: AppLanguage) -> String {
         if bodyguardAlive {
-            return L10n.tr("Daemon Active", "守护运行中", lang: lang)
+            return L10n.tr("Active", "运行中", lang: lang)
         }
-        return L10n.tr("Optional (Built-in Sentinel)", "未安装（可用内置哨兵）", lang: lang)
+        return L10n.tr("Optional", "未安装（可选）", lang: lang)
     }
 
     func localizedInstallSource(in lang: AppLanguage) -> String {
@@ -1414,8 +1394,8 @@ enum AlertDecisionEngine {
         let cliNote: String
         if hostLoaded && host.cliRunningCount > 0 {
             cliNote = L10n.tr(
-                " (\(host.cliRunningCount) active terminal claude process(es)!)",
-                "（当前有 \(host.cliRunningCount) 个终端 claude 进程正在运行！）",
+                " (\(host.cliRunningCount) active claude)",
+                "（\(host.cliRunningCount) 个终端 claude 运行中）",
                 lang: lang
             )
         } else {
@@ -1429,10 +1409,10 @@ enum AlertDecisionEngine {
                 activeIssues.append(SystemAlertEvent(
                     key: "critical:proxy_down",
                     severity: .critical,
-                    title: L10n.tr("Proxy Client Stopped", "代理客户端已停止运行", lang: lang),
+                    title: L10n.tr("Proxy Stopped", "代理已停止", lang: lang),
                     body: L10n.tr(
-                        "\(host.proxyName) core is offline — direct IP exposure risk\(cliNote)",
-                        "\(host.proxyName) 内核未在线，Claude Code 存在直连中断或暴露风险\(cliNote)",
+                        "\(host.proxyName) is offline\(cliNote)",
+                        "\(host.proxyName) 未运行\(cliNote)",
                         lang: lang
                     ),
                     menuBarText: L10n.tr("⚠️ Proxy Down", "⚠️ 代理停止", lang: lang)
@@ -1441,10 +1421,10 @@ enum AlertDecisionEngine {
                 activeIssues.append(SystemAlertEvent(
                     key: "critical:tun_down",
                     severity: .critical,
-                    title: L10n.tr("TUN Adapter Dropped", "TUN 虚拟网卡已掉线", lang: lang),
+                    title: L10n.tr("TUN Dropped", "TUN 网卡掉线", lang: lang),
                     body: L10n.tr(
-                        "No 198.18.* tunnel interface found — terminal traffic may bypass proxy\(cliNote)",
-                        "未检测到 198.18.* 隧道接管，终端流量可能绕过代理直连\(cliNote)",
+                        "No 198.18.* tunnel found\(cliNote)",
+                        "未检测到 198.18.* 隧道\(cliNote)",
                         lang: lang
                     ),
                     menuBarText: L10n.tr("⚠️ TUN Down", "⚠️ TUN掉线", lang: lang)
@@ -1456,15 +1436,15 @@ enum AlertDecisionEngine {
         if isRestricted {
             let rName = restrictedName
                 ?? RegionHelper.restrictedName(for: cc, lang: lang)
-                ?? (cc.isEmpty ? L10n.tr("Restricted", "受限区域", lang: lang) : cc)
+                ?? (cc.isEmpty ? L10n.tr("Restricted", "受限区", lang: lang) : cc)
             let masked = claudeIP.map { IPMasker.mask($0, enabled: true) } ?? L10n.tr("Unknown", "未知", lang: lang)
             activeIssues.append(SystemAlertEvent(
                 key: "critical:restricted:\(cc)",
                 severity: .critical,
-                title: L10n.tr("Claude Exit in Restricted Region (\(rName))", "Claude 出口落入受限高危区域（\(rName)）", lang: lang),
+                title: L10n.tr("Restricted Exit (\(rName))", "出口落入受限区（\(rName)）", lang: lang),
                 body: L10n.tr(
-                    "Current exit \(masked) is in \(rName) — switch proxy nodes immediately\(cliNote)",
-                    "当前出口 \(masked) 位于 \(rName)，极易触发封号风控，请立即切换节点\(cliNote)",
+                    "\(masked) is in \(rName) — switch proxy nodes\(cliNote)",
+                    "\(masked) 位于 \(rName)，请切换节点\(cliNote)",
                     lang: lang
                 ),
                 menuBarText: L10n.tr("⚠️ Restricted(\(cc.isEmpty ? rName : cc))", "⚠️ 受限区(\(cc.isEmpty ? rName : cc))", lang: lang)
@@ -1475,10 +1455,10 @@ enum AlertDecisionEngine {
             activeIssues.append(SystemAlertEvent(
                 key: "critical:udp_leak",
                 severity: .critical,
-                title: L10n.tr("WebRTC / UDP Leak Detected", "检测到 WebRTC / UDP 出口泄漏", lang: lang),
+                title: L10n.tr("UDP Leak Detected", "检测到 UDP 泄漏", lang: lang),
                 body: L10n.tr(
-                    "STUN returned a public IP different from your Claude proxy exit\(cliNote)",
-                    "STUN 探测返回了与 Claude 代理出口不一致的公网 IP\(cliNote)",
+                    "STUN IP differs from Claude exit\(cliNote)",
+                    "STUN 出口与 Claude 代理不一致\(cliNote)",
                     lang: lang
                 ),
                 menuBarText: L10n.tr("⚠️ UDP Leak", "⚠️ UDP泄露", lang: lang)
@@ -1489,14 +1469,14 @@ enum AlertDecisionEngine {
            let cur = claudeIP, !cur.isEmpty,
            prev != cur {
             let maskedCur = IPMasker.mask(cur, enabled: true)
-            let locDesc = !geoSummary.isEmpty ? geoSummary : (cc.isEmpty ? L10n.tr("Unknown", "未知地区", lang: lang) : cc)
+            let locDesc = !geoSummary.isEmpty ? geoSummary : (cc.isEmpty ? L10n.tr("Unknown", "未知", lang: lang) : cc)
             activeIssues.append(SystemAlertEvent(
                 key: "warning:ip_changed:\(cur)",
                 severity: .warning,
-                title: L10n.tr("Claude AI Exit IP Changed", "Claude AI 出口 IP 已变更", lang: lang),
+                title: L10n.tr("Claude Exit IP Changed", "出口 IP 已变更", lang: lang),
                 body: L10n.tr(
-                    "New exit: \(locDesc) (\(maskedCur))\(cliNote)",
-                    "当前新出口：\(locDesc) (\(maskedCur))\(cliNote)",
+                    "\(locDesc) (\(maskedCur))\(cliNote)",
+                    "\(locDesc) (\(maskedCur))\(cliNote)",
                     lang: lang
                 ),
                 menuBarText: L10n.tr("⚡ IP Changed", "⚡ IP变更", lang: lang)
@@ -1507,10 +1487,10 @@ enum AlertDecisionEngine {
             activeIssues.append(SystemAlertEvent(
                 key: "warning:dns_leak",
                 severity: .warning,
-                title: L10n.tr("Potential Domestic DNS Leak", "DNS 解析疑似泄漏至国内服务器", lang: lang),
+                title: L10n.tr("DNS Leak Risk", "DNS 疑似泄漏", lang: lang),
                 body: L10n.tr(
-                    "Claude exit is overseas while a domestic DNS resolver answered — check Split-DNS.",
-                    "Claude 出口在海外但检测到国内 DNS 解析器响应，建议检查 Split-DNS 配置。",
+                    "Domestic DNS resolver answered; check Split-DNS.",
+                    "检测到国内 DNS 响应，请检查 Split-DNS。",
                     lang: lang
                 ),
                 menuBarText: L10n.tr("⚡ DNS Risk", "⚡ DNS风险", lang: lang)
@@ -1521,10 +1501,10 @@ enum AlertDecisionEngine {
             activeIssues.append(SystemAlertEvent(
                 key: "warning:tz_mismatch",
                 severity: .warning,
-                title: L10n.tr("Timezone Mismatches Claude Exit", "本机时区与 Claude 出口不一致", lang: lang),
+                title: L10n.tr("Timezone Mismatch", "时区不符", lang: lang),
                 body: L10n.tr(
-                    "Local timezone (\(host.localTimezone)) differs from exit region — click Quick Fix to align.",
-                    "本机时区 (\(host.localTimezone)) 与当前出口地区偏移不符，可打开面板一键对齐。",
+                    "Local \(host.localTimezone) differs from exit.",
+                    "本机 \(host.localTimezone) 与出口不符。",
                     lang: lang
                 ),
                 menuBarText: L10n.tr("⚡ TZ Mismatch", "⚡ 时区不符", lang: lang)
@@ -1535,10 +1515,10 @@ enum AlertDecisionEngine {
             activeIssues.append(SystemAlertEvent(
                 key: "warning:ipv6_on",
                 severity: .warning,
-                title: L10n.tr("Wi-Fi IPv6 Enabled", "Wi-Fi IPv6 尚未关闭", lang: lang),
+                title: L10n.tr("Wi-Fi IPv6 Enabled", "Wi-Fi IPv6 未关闭", lang: lang),
                 body: L10n.tr(
-                    "Dual-stack IPv6 may bypass the IPv4 tunnel — consider disabling Wi-Fi IPv6.",
-                    "开启双栈可能导致部分请求绕过 IPv4 隧道，建议关闭 Wi-Fi IPv6。",
+                    "Disable Wi-Fi IPv6 to prevent tunnel bypass.",
+                    "建议关闭 Wi-Fi IPv6 防止绕过隧道。",
                     lang: lang
                 ),
                 menuBarText: L10n.tr("⚡ IPv6 On", "⚡ IPv6开启", lang: lang)
@@ -1552,11 +1532,11 @@ enum AlertDecisionEngine {
                     key: "warning:no_clash_profile",
                     severity: .warning,
                     title: noSub
-                        ? L10n.tr("No Subscription Imported in Clash Verge", "Clash Verge 尚未导入代理订阅", lang: lang)
-                        : L10n.tr("No Active Subscription Selected in Clash Verge", "Clash Verge 尚未选中代理订阅", lang: lang),
+                        ? L10n.tr("No Subscription in Clash Verge", "Clash Verge 未导入订阅", lang: lang)
+                        : L10n.tr("No Subscription Selected", "Clash Verge 未选中订阅", lang: lang),
                     body: L10n.tr(
-                        "Import and select a subscription in Clash Verge first — pinned routes and STUN locks cannot activate without one.",
-                        "请先在 Clash Verge 导入并选中一个代理订阅，否则分流规则、域名置顶与 STUN 端口封堵均无法加载生效。",
+                        "Import and select a subscription in Clash Verge first.",
+                        "请先在 Clash Verge 导入并选中订阅。",
                         lang: lang
                     ),
                     menuBarText: L10n.tr("⚠️ No Subscription", "⚠️ 无订阅", lang: lang)
@@ -1565,7 +1545,7 @@ enum AlertDecisionEngine {
                 activeIssues.append(SystemAlertEvent(
                     key: "warning:rules_unpinned",
                     severity: .warning,
-                    title: L10n.tr("Missing Pinned Clash / STUN Rules", "Clash 置顶路由或 STUN 端口规则缺失", lang: lang),
+                    title: L10n.tr("Pinned Rules Missing", "置顶或 STUN 规则缺失", lang: lang),
                     body: host.localizedRulesDetail(in: lang),
                     menuBarText: L10n.tr("⚡ Rules Missing", "⚡ 规则缺失", lang: lang)
                 ))
