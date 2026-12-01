@@ -322,10 +322,68 @@ struct MonitorPanelView: View {
                     Text(vm.actionBanner)
                         .font(.system(size: 12.5, weight: .medium))
                     Spacer()
-                    Button(vm.tr("Dismiss", "关闭")) { vm.actionBanner = "" }
+                    Button(vm.tr("Dismiss", "关闭")) { vm.dismissActionBanner() }
                         .font(.system(size: 11))
                         .buttonStyle(.plain)
                         .foregroundStyle(.secondary)
+                }
+            }
+        }
+
+        if vm.clashHasNoSubscription {
+            let noSubImported = vm.clashSubscriptionCount == 0
+            GlassCard(tint: Color.orange.opacity(0.22), cornerRadius: 14, padding: 13, equalHeight: false) {
+                HStack(alignment: .top, spacing: 11) {
+                    Image(systemName: "exclamationmark.triangle.fill")
+                        .font(.system(size: 18))
+                        .foregroundStyle(.orange)
+                        .padding(.top, 1)
+
+                    VStack(alignment: .leading, spacing: 5) {
+                        Text(noSubImported
+                            ? vm.tr("Clash Verge Has No Subscription Imported", "Clash Verge 尚未导入任何代理订阅")
+                            : vm.tr("Clash Verge Has No Active Subscription Selected", "Clash Verge 尚未选中任何代理订阅")
+                        )
+                        .font(.system(size: 13, weight: .bold))
+
+                        Text(noSubImported
+                            ? vm.tr(
+                                "Your Clash Verge has no proxy subscription yet, so routing rules, 15 pinned Claude domains, STUN port locks, and exit checks cannot take effect (Quick Fix cannot bypass this prerequisite). Open Clash Verge → Profiles, import & select a subscription, then click Re-check.",
+                                "检测到你的 Clash Verge 里还没有导入代理订阅，这会导致代理分流、15 域名置顶、STUN 端口封堵及出口检测等多项均无法处理（继续点一键修复也无法生效）。请先打开 Clash Verge → 左侧「订阅」导入并选中一个节点订阅，再点「重新检测」。"
+                            )
+                            : vm.tr(
+                                "Your Clash Verge currently has no subscription selected (current: null), so routing rules, 15 pinned domains, and STUN locks are not loaded by the core. Open Clash Verge → Profiles, click a subscription to activate it, then click Re-check.",
+                                "检测到你的 Clash Verge 当前未选中任何订阅，内核处于空规则状态，因此分流、15 域名置顶与 STUN 端口封堵均无法加载生效。请先打开 Clash Verge → 左侧「订阅」点击启用一个订阅，再点「重新检测」。"
+                            )
+                        )
+                        .font(.system(size: 12))
+                        .foregroundStyle(.primary.opacity(0.88))
+                        .fixedSize(horizontal: false, vertical: true)
+
+                        HStack(spacing: 8) {
+                            Button {
+                                vm.openClashVerge()
+                            } label: {
+                                Label(vm.tr("Open Clash Verge", "打开 Clash Verge"), systemImage: "arrow.up.forward.app")
+                                    .font(.system(size: 11.5, weight: .semibold))
+                            }
+                            .adaptiveGlassButton(prominent: true)
+                            .tint(.orange)
+                            .controlSize(.small)
+
+                            Button {
+                                vm.refreshAll(reason: "选中订阅后复检")
+                            } label: {
+                                Label(vm.tr("Done, Re-check Now", "我已选好，重新检测"), systemImage: "arrow.clockwise")
+                                    .font(.system(size: 11.5, weight: .medium))
+                            }
+                            .adaptiveGlassButton()
+                            .controlSize(.small)
+                            .disabled(vm.isRefreshing)
+                        }
+                        .padding(.top, 2)
+                    }
+                    Spacer(minLength: 0)
                 }
             }
         }
@@ -1104,6 +1162,10 @@ struct MonitorPanelView: View {
             .foregroundStyle(.secondary)
             .fixedSize(horizontal: false, vertical: true)
 
+            if vm.clashHasNoSubscription {
+                NoSubscriptionInlineHintView(vm: vm)
+            }
+
             VStack(spacing: 8) {
                 ForEach(0..<3, id: \.self) { rowIdx in
                     HStack(alignment: .top, spacing: 10) {
@@ -1188,6 +1250,10 @@ struct MonitorPanelView: View {
             .font(.system(size: 11.5))
             .foregroundStyle(.secondary)
 
+            if vm.clashHasNoSubscription {
+                NoSubscriptionInlineHintView(vm: vm)
+            }
+
             VStack(spacing: 8) {
                 ForEach(items) { item in
                     let badgeColor: Color = item.needsFix ? Color.orange : (item.cannotAutoAlign ? Color.secondary : Color.green)
@@ -1231,20 +1297,7 @@ struct MonitorPanelView: View {
             }
 
             if !vm.repairLogs.isEmpty {
-                VStack(alignment: .leading, spacing: 4) {
-                    Text(vm.tr("Latest Repair Execution Log", "最近一次修复执行日志"))
-                        .font(.system(size: 11, weight: .semibold))
-                        .foregroundStyle(.secondary)
-                    ForEach(Array(vm.repairLogs.enumerated()), id: \.offset) { _, line in
-                        Text("• \(line)")
-                            .font(.system(size: 11, design: .monospaced))
-                            .foregroundStyle(line.contains("✗") ? Color.red : (line.contains("⚠️") ? Color.orange : .primary))
-                            .fixedSize(horizontal: false, vertical: true)
-                    }
-                }
-                .padding(10)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .background(Color.blue.opacity(0.06), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                RepairLogBoxView(vm: vm, title: vm.tr("Latest Repair Execution Log", "最近一次修复执行日志"))
             }
 
             Text(vm.tr(
@@ -1323,6 +1376,88 @@ struct MonitorPanelView: View {
     }
 }
 
+// MARK: - 共享提示条与修复日志组件
+
+struct NoSubscriptionInlineHintView: View {
+    @ObservedObject var vm: MonitorViewModel
+
+    var body: some View {
+        let noSubImported = vm.clashSubscriptionCount == 0
+        HStack(spacing: 8) {
+            Image(systemName: "exclamationmark.triangle.fill")
+                .font(.system(size: 12))
+                .foregroundStyle(.orange)
+            Text(noSubImported
+                ? vm.tr("Prerequisite missing: import & select a subscription in Clash Verge first.", "前置条件缺失：请先在 Clash Verge 导入并选中订阅，规则才能加载到内核。")
+                : vm.tr("Prerequisite missing: select an active subscription in Clash Verge first.", "前置条件缺失：请先在 Clash Verge 选中一个订阅，规则才能加载到内核。")
+            )
+            .font(.system(size: 11.5, weight: .medium))
+            .foregroundStyle(.primary.opacity(0.9))
+            .fixedSize(horizontal: false, vertical: true)
+            Spacer(minLength: 6)
+            Button(vm.tr("Open Clash Verge", "打开 Clash Verge")) {
+                vm.openClashVerge()
+            }
+            .font(.system(size: 11, weight: .semibold))
+            .buttonStyle(.plain)
+            .foregroundStyle(.orange)
+        }
+        .padding(.horizontal, 10)
+        .padding(.vertical, 8)
+        .background(Color.orange.opacity(0.12), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+        .overlay(
+            RoundedRectangle(cornerRadius: 10, style: .continuous)
+                .strokeBorder(Color.orange.opacity(0.32), lineWidth: 0.7)
+        )
+    }
+}
+
+struct RepairLogBoxView: View {
+    @ObservedObject var vm: MonitorViewModel
+    let title: String
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 5) {
+            HStack(spacing: 8) {
+                Text(title)
+                    .font(.system(size: 11, weight: .semibold))
+                    .foregroundStyle(.secondary)
+                Spacer()
+                Button {
+                    vm.copyToPasteboard(vm.repairLogs.joined(separator: "\n"))
+                    vm.actionBanner = vm.tr("Copied repair log", "已复制修复日志")
+                } label: {
+                    Label(vm.tr("Copy", "复制"), systemImage: "doc.on.doc")
+                        .font(.system(size: 10.5, weight: .medium))
+                }
+                .buttonStyle(.plain)
+                .foregroundStyle(.secondary)
+
+                Button {
+                    vm.clearRepairLogs()
+                } label: {
+                    Label(vm.tr("Clear", "清除"), systemImage: "xmark.circle")
+                        .font(.system(size: 10.5, weight: .medium))
+                }
+                .buttonStyle(.plain)
+                .foregroundStyle(.secondary)
+                .disabled(vm.fixBusy)
+                .opacity(vm.fixBusy ? 0.4 : 1.0)
+            }
+
+            ForEach(Array(vm.repairLogs.enumerated()), id: \.offset) { _, line in
+                Text("• \(line)")
+                    .font(.system(size: 11, design: .monospaced))
+                    .foregroundStyle(line.contains("✗") ? Color.red : (line.contains("⚠️") ? Color.orange : .primary))
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+        .padding(10)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Color.blue.opacity(0.06), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+    }
+}
+
 // MARK: - 一键修复完整工作清单弹窗
 
 struct RepairChecklistSheet: View {
@@ -1361,6 +1496,10 @@ struct RepairChecklistSheet: View {
 
             ScrollView {
                 VStack(alignment: .leading, spacing: 10) {
+                    if vm.clashHasNoSubscription {
+                        NoSubscriptionInlineHintView(vm: vm)
+                    }
+
                     ForEach(vm.repairPlanItems) { item in
                         let badgeColor: Color = item.needsFix ? Color.orange : (item.cannotAutoAlign ? Color.secondary : Color.green)
                         let statusLevel: CheckLevel = item.needsFix ? .warn : (item.cannotAutoAlign ? .neutral : .ok)
@@ -1414,19 +1553,7 @@ struct RepairChecklistSheet: View {
                     }
 
                     if !vm.repairLogs.isEmpty {
-                        VStack(alignment: .leading, spacing: 4) {
-                            Text(vm.tr("Repair Progress & Logs", "执行进度与日志"))
-                                .font(.system(size: 11.5, weight: .semibold))
-                                .foregroundStyle(.secondary)
-                            ForEach(Array(vm.repairLogs.enumerated()), id: \.offset) { _, line in
-                                Text("• \(line)")
-                                    .font(.system(size: 11.5, design: .monospaced))
-                                    .foregroundStyle(.primary)
-                            }
-                        }
-                        .padding(12)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .background(Color.blue.opacity(0.08), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                        RepairLogBoxView(vm: vm, title: vm.tr("Repair Progress & Logs", "执行进度与日志"))
                     }
                 }
                 .padding(18)

@@ -4,7 +4,7 @@ set -euo pipefail
 
 SCRIPT_DIR="$(CDPATH= cd "$(dirname "$0")" && pwd)"
 ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
-APP_VERSION="${APP_VERSION:-1.0.1}"
+APP_VERSION="${APP_VERSION:-1.0.2}"
 DIST_DIR="${1:-$ROOT/dist}"
 APP_NAME="CCMonitor.app"
 APP_BUNDLE="$ROOT/build/$APP_NAME"

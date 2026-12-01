@@ -303,6 +303,7 @@ final class MonitorViewModel: ObservableObject {
         case "定时巡检发现出口状态变动": return "Periodic Exit Check"
         case "一键修复后复检": return "Post-Fix Re-check"
         case "套用标准方案后复检": return "Post-Standard Re-check"
+        case "选中订阅后复检": return "Post-Subscription Re-check"
         default: return lastTriggerReason
         }
     }
@@ -378,6 +379,15 @@ final class MonitorViewModel: ObservableObject {
 
     var clashStandard: ClashStandardStatus {
         hostAudit.clashStandard ?? ClashStandardStatus()
+    }
+
+    var clashHasNoSubscription: Bool {
+        guard !hostAuditLoading else { return false }
+        return hostAudit.proxyMode == "clash-verge" && hostAudit.clashStandard?.noActiveProfile == true
+    }
+
+    var clashSubscriptionCount: Int {
+        hostAudit.clashStandard?.subscriptionCount ?? 0
     }
 
     var repairPlanItems: [RepairPlanItem] {
@@ -889,6 +899,9 @@ final class MonitorViewModel: ObservableObject {
             if isRefreshing {
                 isRefreshing = false
             }
+            if !fixBusy && !repairLogs.isEmpty && lastTriggerReason != "一键修复后复检" && !needsHostFix && !clashHasNoSubscription {
+                repairLogs = []
+            }
         }
         evaluateAlertsAndSyncBar()
     }
@@ -1013,6 +1026,30 @@ final class MonitorViewModel: ObservableObject {
                     : msg
             }
         }
+    }
+
+    func clearRepairLogs() {
+        guard !fixBusy else { return }
+        repairLogs = []
+    }
+
+    func dismissActionBanner() {
+        actionBanner = ""
+        if !fixBusy {
+            repairLogs = []
+        }
+    }
+
+    func openClashVerge() {
+        let appURL = URL(fileURLWithPath: "/Applications/Clash Verge.app")
+        if FileManager.default.fileExists(atPath: appURL.path) {
+            NSWorkspace.shared.openApplication(at: appURL, configuration: NSWorkspace.OpenConfiguration()) { _, _ in }
+            return
+        }
+        let proc = Process()
+        proc.executableURL = URL(fileURLWithPath: "/usr/bin/open")
+        proc.arguments = ["-a", "Clash Verge"]
+        try? proc.run()
     }
 
     func clearHistory() {

@@ -327,7 +327,8 @@ assert obj["rulesPinned"] is False, obj
 assert obj["clashStandard"]["domainsPinned"] is False, obj
 assert obj["clashStandard"]["stunPortsPinned"] is False, obj
 assert obj["clashStandard"]["noActiveProfile"] is True, obj
-assert "未选中订阅" in obj["rulesDetail"], obj
+assert obj["clashStandard"]["subscriptionCount"] == 0, obj
+assert "尚未导入任何订阅" in obj["rulesDetail"], obj
 PY
 
 set +e

@@ -786,6 +786,7 @@ struct ClashStandardStatus: Codable, Equatable, Sendable {
     var mode: String? = nil
     var source: String? = nil
     var noActiveProfile: Bool? = nil
+    var subscriptionCount: Int? = nil
     var missingStunPorts: [String]? = nil
     var rulesDetail: String? = nil
 
@@ -901,6 +902,7 @@ enum RepairPlanBuilder {
             stunNeedsFix = !isGlobalProxy && !audit.rulesPinned
         }
         let noProfile = audit.clashStandard?.noActiveProfile == true
+        let subCount = audit.clashStandard?.subscriptionCount ?? 0
         let missingPorts = audit.clashStandard?.missingStunPorts ?? []
 
         let tzClean = targetTimezone.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -908,11 +910,15 @@ enum RepairPlanBuilder {
         let tzCannotAutoAlign = !tzNeedsFix && !timezoneCanAutoAlign && tzClean.isEmpty
         let ipv6NeedsFix = !audit.ipv6Off
 
+        let noProfileLabel = subCount == 0
+            ? L10n.tr("Import Subscription in Clash Verge First", "需先在 Clash Verge 导入订阅", lang: lang)
+            : L10n.tr("Select Subscription in Clash Verge First", "需先在 Clash Verge 选中订阅", lang: lang)
+
         let domainStatusText: String
         if !domainNeedsFix {
             domainStatusText = L10n.tr("Pinned", "域名规则已置顶", lang: lang)
         } else if noProfile {
-            domainStatusText = L10n.tr("Select Subscription in Clash Verge", "需先在 Clash Verge 选中订阅", lang: lang)
+            domainStatusText = noProfileLabel
         } else {
             domainStatusText = L10n.tr("Pending Pin", "待写入置顶", lang: lang)
         }
@@ -921,7 +927,7 @@ enum RepairPlanBuilder {
         if !stunNeedsFix {
             stunStatusText = L10n.tr("STUN Pinned", "STUN 端口已置顶", lang: lang)
         } else if noProfile {
-            stunStatusText = L10n.tr("Select Subscription in Clash Verge", "需先在 Clash Verge 选中订阅", lang: lang)
+            stunStatusText = noProfileLabel
         } else if !missingPorts.isEmpty && missingPorts.count < 3 {
             let portStr = missingPorts.joined(separator: "/")
             stunStatusText = L10n.tr("Missing STUN (\(portStr))", "待补齐 STUN (\(portStr))", lang: lang)
@@ -1323,6 +1329,7 @@ struct HostCLIAuditSnapshot: Codable, Equatable, Sendable {
             return "Domains Pinned, Missing STUN Ports"
         }
         if rulesDetail.contains("缺少 Claude 域名") { return "STUN Ports Pinned, Missing Claude Domains" }
+        if rulesDetail.contains("尚未导入任何订阅") { return "No Subscription Imported in Clash Verge (Rules Inactive)" }
         if rulesDetail.contains("未选中订阅") { return "No Active Clash Verge Subscription (Rules Not Loaded)" }
         if rulesDetail.contains("空壳") { return "Empty Runtime Shell (Refresh Clash Verge Profile)" }
         if rulesDetail.contains("Fake-IP") { return "\(proxyName) Fake-IP Routing Active" }
@@ -1539,13 +1546,30 @@ enum AlertDecisionEngine {
         }
 
         if hostLoaded && host.proxyAlive && host.tunUp && !host.rulesPinned {
-            activeIssues.append(SystemAlertEvent(
-                key: "warning:rules_unpinned",
-                severity: .warning,
-                title: L10n.tr("Missing Pinned Clash / STUN Rules", "Clash 置顶路由或 STUN 端口规则缺失", lang: lang),
-                body: host.localizedRulesDetail(in: lang),
-                menuBarText: L10n.tr("⚡ Rules Missing", "⚡ 规则缺失", lang: lang)
-            ))
+            if host.clashStandard?.noActiveProfile == true {
+                let noSub = (host.clashStandard?.subscriptionCount ?? 0) == 0
+                activeIssues.append(SystemAlertEvent(
+                    key: "warning:no_clash_profile",
+                    severity: .warning,
+                    title: noSub
+                        ? L10n.tr("No Subscription Imported in Clash Verge", "Clash Verge 尚未导入代理订阅", lang: lang)
+                        : L10n.tr("No Active Subscription Selected in Clash Verge", "Clash Verge 尚未选中代理订阅", lang: lang),
+                    body: L10n.tr(
+                        "Import and select a subscription in Clash Verge first — pinned routes and STUN locks cannot activate without one.",
+                        "请先在 Clash Verge 导入并选中一个代理订阅，否则分流规则、域名置顶与 STUN 端口封堵均无法加载生效。",
+                        lang: lang
+                    ),
+                    menuBarText: L10n.tr("⚠️ No Subscription", "⚠️ 无订阅", lang: lang)
+                ))
+            } else {
+                activeIssues.append(SystemAlertEvent(
+                    key: "warning:rules_unpinned",
+                    severity: .warning,
+                    title: L10n.tr("Missing Pinned Clash / STUN Rules", "Clash 置顶路由或 STUN 端口规则缺失", lang: lang),
+                    body: host.localizedRulesDetail(in: lang),
+                    menuBarText: L10n.tr("⚡ Rules Missing", "⚡ 规则缺失", lang: lang)
+                ))
+            }
         }
 
         let newAlerts = activeIssues.filter { !previousKeys.contains($0.key) }

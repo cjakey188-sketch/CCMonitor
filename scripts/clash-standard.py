@@ -251,19 +251,30 @@ def is_shell_runtime_config(text: str) -> bool:
     return (not has_rules) and (not has_proxies) and (not has_groups) and (not has_providers)
 
 
-def has_active_profile(root: Path):
-    """Return True if profiles.yaml selects a non-null current profile, False if current is null/empty, None if missing."""
+def inspect_profiles_state(root: Path) -> dict:
+    """Inspect profiles.yaml for whether a current subscription is selected and how many remote/local subscriptions exist."""
     prof_yaml = root / "profiles.yaml"
     if not prof_yaml.is_file():
-        return None
+        return {"has_active": None, "subscription_count": 0}
     text = prof_yaml.read_text(encoding="utf-8", errors="replace")
     m = re.search(r"^current:[ \t]*(.*)$", text, re.M)
-    if not m:
-        return False
-    val = re.split(r"\s+#", m.group(1).strip(), maxsplit=1)[0].strip().strip('"').strip("'")
-    if not val or val.lower() in ("null", "~", "none"):
-        return False
-    return True
+    has_active = False
+    if m:
+        val = re.split(r"\s+#", m.group(1).strip(), maxsplit=1)[0].strip().strip('"').strip("'")
+        if val and val.lower() not in ("null", "~", "none"):
+            has_active = True
+
+    sub_count = 0
+    for ln in text.splitlines():
+        mt = re.match(r"^\s*type:\s*([A-Za-z0-9_-]+)\s*$", ln)
+        if mt and mt.group(1).lower() in ("remote", "local"):
+            sub_count += 1
+    return {"has_active": has_active, "subscription_count": sub_count}
+
+
+def has_active_profile(root: Path):
+    """Return True if profiles.yaml selects a non-null current profile, False if current is null/empty, None if missing."""
+    return inspect_profiles_state(root)["has_active"]
 
 
 def _socket_alive(path: str) -> bool:
@@ -634,7 +645,9 @@ def inspect_status(root: Path) -> dict:
     live_info = discover_live_mihomo()
     rt_path = resolve_runtime_config(root, live_info)
     ctrl = resolve_controller(root, live_info, rt_path)
-    active_prof = has_active_profile(root)
+    prof_state = inspect_profiles_state(root)
+    active_prof = prof_state["has_active"]
+    sub_count = prof_state["subscription_count"]
 
     verge_txt = (root / "verge.yaml").read_text(encoding="utf-8", errors="replace") if (root / "verge.yaml").is_file() else ""
     rt_txt = ""
@@ -676,7 +689,7 @@ def inspect_status(root: Path) -> dict:
             stun_pinned = ev["stunPortsPinned"]
             missing_stun = ev["missingStunPorts"]
             live_china_split = ev["chinaSplit"]
-            if active_prof is False and ev["ruleCount"] == 0:
+            if active_prof is False and (not domains_pinned or not stun_pinned):
                 no_active_profile = True
 
     # 2. Fallback to real (non-shell) runtime YAML when controller API is unreachable
@@ -697,7 +710,7 @@ def inspect_status(root: Path) -> dict:
             domains_pinned = False
             stun_pinned = False
             missing_stun = list(STUN_PORTS)
-            if active_prof is False:
+            if active_prof is False or (active_prof is None and sub_count == 0):
                 no_active_profile = True
 
     tun_enabled = (
@@ -738,7 +751,9 @@ def inspect_status(root: Path) -> dict:
     elif (not domains_pinned) and stun_pinned:
         rules_detail = "STUN 端口已置顶，缺少 Claude 域名置顶"
     elif no_active_profile:
-        if merge_has_rules:
+        if sub_count == 0:
+            rules_detail = "Clash Verge 尚未导入任何订阅（规则无法加载）"
+        elif merge_has_rules:
             rules_detail = "规则已写入 Merge.yaml，但 Clash Verge 未选中订阅（未加载）"
         else:
             rules_detail = "Clash Verge 未选中订阅，置顶规则未生效"
@@ -757,6 +772,7 @@ def inspect_status(root: Path) -> dict:
         "mode": mode_val,
         "source": source,
         "noActiveProfile": no_active_profile,
+        "subscriptionCount": sub_count,
         "missingStunPorts": missing_stun,
         "rulesDetail": rules_detail,
         "runtimeConfigPath": str(rt_path) if rt_path else "",
@@ -1321,12 +1337,17 @@ def patch_runtime_and_hot_reload(root: Path, primary_group: str, live_info: dict
             txt = ""
 
     if not txt or is_shell_runtime_config(txt):
-        if active_prof is False:
+        prof_state = inspect_profiles_state(root)
+        if active_prof is False or (active_prof is None and prof_state["subscription_count"] == 0):
+            if prof_state["subscription_count"] == 0:
+                detail = "Clash Verge 尚未导入任何订阅（Merge.yaml 与 Script.js 已预写入，请先在 Clash Verge 导入并选中一个订阅后刷新）"
+            else:
+                detail = "Clash Verge 当前未选中任何订阅（Merge.yaml 与 Script.js 已预写入，请在 Clash Verge 选中订阅后刷新）"
             return {
                 "status": "no_active_profile",
                 "reloaded": False,
                 "verified": False,
-                "detail": "已写入 Merge.yaml 与 Script.js，但 Clash Verge 当前未选中任何订阅（profiles.yaml current 为空），请在 Clash Verge 选中订阅后刷新",
+                "detail": detail,
                 "runtime_path": str(rt) if rt else "",
                 "socket": ctrl[1] if ctrl[0] else "",
             }

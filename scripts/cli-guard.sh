@@ -578,11 +578,11 @@ ASEOF
         return 1
     fi
     if [ "$had_warning" -eq 1 ] && [ "$admin_cancelled" -eq 1 ]; then
-        echo "FIX:⚠️ 部分步骤需手动处理（请先在 Clash Verge 选中订阅，并确认管理员授权）"
+        echo "FIX:⚠️ 请先在 Clash Verge 导入并选中订阅，并确认管理员授权后再重试"
         return 2
     fi
     if [ "$had_warning" -eq 1 ]; then
-        echo "FIX:⚠️ 规则已写入配置，请在 Clash Verge 选中订阅并刷新使其生效"
+        echo "FIX:⚠️ Clash Verge 尚未导入或选中订阅，请先配置订阅后点「重新检测」"
         return 2
     fi
     if [ "$admin_cancelled" -eq 1 ]; then

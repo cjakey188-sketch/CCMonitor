@@ -389,13 +389,40 @@ struct MonitorModelTests {
         noSubStd.domainsPinned = false
         noSubStd.stunPortsPinned = false
         noSubStd.noActiveProfile = true
+        noSubStd.subscriptionCount = 0
+        decoupledAudit.clashStandard = noSubStd
+        let noSubImportedPlan = RepairPlanBuilder.build(
+            audit: decoupledAudit,
+            targetTimezone: "America/Chicago",
+            timezoneMismatch: false
+        )
+        expect(noSubImportedPlan[1].currentStatusText.contains("导入订阅") && noSubImportedPlan[2].currentStatusText.contains("导入订阅"), "尚未导入任何订阅时明确提示导入订阅")
+
+        noSubStd.subscriptionCount = 2
         decoupledAudit.clashStandard = noSubStd
         let noSubPlan = RepairPlanBuilder.build(
             audit: decoupledAudit,
             targetTimezone: "America/Chicago",
             timezoneMismatch: false
         )
-        expect(noSubPlan[1].currentStatusText.contains("选中订阅") && noSubPlan[2].currentStatusText.contains("选中订阅"), "profiles.yaml current 为空时明确提示先在 Clash Verge 选中订阅")
+        expect(noSubPlan[1].currentStatusText.contains("选中订阅") && noSubPlan[2].currentStatusText.contains("选中订阅"), "已有订阅但 current 为空时明确提示选中订阅")
+
+        let noSubAlert = AlertDecisionEngine.evaluate(
+            previousKeys: [],
+            previousClaudeIP: nil,
+            claudeIP: "198.51.100.10",
+            countryCode: "US",
+            geoSummary: "United States",
+            isRestricted: false,
+            restrictedName: nil,
+            udpLeaked: false,
+            dnsLeaked: false,
+            timezoneMismatch: false,
+            hostLoaded: true,
+            host: decoupledAudit,
+            netblockActive: false
+        )
+        expect(noSubAlert.menuBarAlertText == "⚠️ 无订阅", "Clash Verge 无订阅时菜单栏直接提示「⚠️ 无订阅」")
 
         expect(decoupledAudit.localizedBodyguardState(in: .zh).contains("内置哨兵"), "未装独立保镖时提示可使用内置哨兵")
     }
