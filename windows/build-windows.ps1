@@ -11,6 +11,7 @@ if ([string]::IsNullOrWhiteSpace($OutDir)) {
 }
 
 New-Item -ItemType Directory -Force -Path $OutDir | Out-Null
+$OutDir = (Resolve-Path $OutDir).Path
 $PublishDir = Join-Path $ScriptRoot "publish"
 if (Test-Path $PublishDir) {
     Remove-Item -Recurse -Force $PublishDir
