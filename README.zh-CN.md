@@ -4,7 +4,7 @@
 
 # CCMonitor
 
-**面向 Claude Code CLI 开发者的跨平台原生防漏哨兵与 IP 纯净度审计面板**
+**面向 Claude Code CLI 开发者的原生防漏哨兵与 IP 纯净度审计面板（支持 macOS & Windows 10/11）**
 
 菜单栏 / 系统托盘常驻 · 三路分流同屏对照 · 原生 STUN/DNS 防漏探测 · 进程级断网急停 · 中英双语 · 零云端追踪
 
@@ -51,14 +51,16 @@
 |---|---|---|---|
 | **macOS 推荐安装版** | `CCMonitor-v*-macOS-Universal.dmg` | Apple Silicon (`M1–M4`) & Intel 通用<br>支持 **macOS 14 / 15 / 26+** | 双击打开 `.dmg`，将 `CCMonitor.app` 拖入 `Applications` 即可 |
 | **macOS 便携归档版** | `CCMonitor-v*-macOS-Universal.zip` | 同上（macOS 26 自动启用原生 **Apple Liquid Glass** 液态玻璃） | 解压后将 `CCMonitor.app` 拖入应用程序目录运行 |
-| **Windows 推荐安装版** | `CCMonitor-v*-Windows-x64-Setup.exe` | Windows 10 / 11（64 位，.NET 8 WPF 原生单文件） | 运行安装向导（支持桌面快捷方式与开机托盘自启） |
-| **Windows 绿色便携版** | `CCMonitor-v*-Windows-x64-Portable.zip` | Windows 10 / 11（64 位，免安装单文件） | 解压后直接运行 `CCMonitor.exe` |
+| **Windows 推荐安装版** | `CCMonitor-v*-Windows-x64-Setup.exe` | Windows 10 / 11（64 位，原生 .NET 8 WPF，内置运行库免额外安装） | 运行安装向导（支持桌面快捷方式与开机托盘自启） |
+| **Windows 绿色便携版** | `CCMonitor-v*-Windows-x64-Portable.zip` | Windows 10 / 11（64 位，免安装单文件，内置运行库开箱即用） | 解压后直接运行 `CCMonitor.exe` |
 
 > [!TIP]
-> **macOS 首次打开提示说明**：开源版本采用本地签名，首次打开若遇到 macOS Gatekeeper 提示「无法验证开发者」，在终端执行一行命令即可放行：
-> ```bash
-> xattr -cr /Applications/CCMonitor.app
-> ```
+> **首次打开系统安全提示说明（开源自构建版本）**
+> - **macOS（Gatekeeper）**：开源版本采用本地签名，首次打开若提示「无法验证开发者」，在终端执行一行命令即可放行：
+>   ```bash
+>   xattr -cr /Applications/CCMonitor.app
+>   ```
+> - **Windows（SmartScreen）**：开源版本未购买商业代码签名证书，首次运行若弹出「Windows 已保护你的电脑」，点击 **更多信息** → **仍要运行** 即可。
 
 ---
 
@@ -99,9 +101,10 @@
 - **5 分钟 150 字节极轻量出口复核**：仅在检测到出口 IP 漂移或落入受限区域时才升级全量检测；
 - **不抢焦点的即时告警**：当 TUN 掉线或节点漂移到受限区时，立即播放警示音并弹出原生系统横幅通知（自动对通知中的 IP 打码脱敏，且绝不打断你正在终端输入的焦点）。
 
-### 6. 终端 CLI 进程级断网急停 & 一键环境修复
-- **一键切断 / 恢复 CLI 联网**：仅向 Clash 顶层注入 `PROCESS-NAME,claude,REJECT`（自动开启 `find-process-mode: strict` 并秒断活跃连接，异常自动回滚快照）。瞬间冻结终端 `claude` 一切收发包，**完全不影响浏览器查阅文档或其他软件联网**；
-- **5 项透明一键修复**：将每一步修改的文件、执行的系统命令、是否需要管理员密码（免密项 vs 系统时区/关闭 IPv6 授权项）明明白白列成清单，按需修复绝不暗箱操作。
+### 6. 实时内核审计、CLI 进程级断网急停 & 一键环境修复
+- **Clash Verge / Mihomo 实时内核审计**：macOS 经 Unix Socket、Windows 经哈希命名管道（`\\.\pipe\verge-mihomo-*`）直连运行态内核，核验六项金标规则真实生效，拒绝只看静态配置造成的“假绿灯”；
+- **一键切断 / 恢复 CLI 联网**：向 Clash 顶层注入进程级 `REJECT` 规则（macOS 覆盖 `claude`，Windows 同时覆盖原生 `claude.exe` 与 npm 渠道 `node.exe` 的 Anthropic 流量；自动开启 `find-process-mode: strict` 并秒断活跃连接，异常自动回滚快照）。瞬间冻结终端 `claude` 一切收发包，**完全不影响浏览器查阅文档或其他软件联网**；
+- **5 项透明一键修复**：将每一步修改的文件、执行的系统命令、是否需要管理员/UAC 授权（免密项 vs 系统时区/关闭物理网卡 IPv6 授权项）明明白白列成清单，按需修复绝不暗箱操作。
 
 ---
 

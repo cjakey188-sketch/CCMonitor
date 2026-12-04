@@ -4,7 +4,7 @@
 
 # CCMonitor
 
-**Native Anti-Leak Sentinel & IP Purity Audit Dashboard for Claude Code CLI Developers**
+**Native Anti-Leak Sentinel & IP Purity Audit Dashboard for Claude Code CLI Developers (macOS & Windows 10/11)**
 
 Menu Bar & System Tray Resident · 3-Way Split-Tunnel Audit · Raw RFC 5389 STUN/DNS Leak Probes · Process Kill-Switch · English / 中文 · Zero Telemetry
 
@@ -51,14 +51,16 @@ Grab the latest prebuilt installers from [**GitHub Releases**](../../releases/la
 |---|---|---|---|
 | **macOS Installer (Recommended)** | `CCMonitor-v*-macOS-Universal.dmg` | Universal (`Apple Silicon` & `Intel`)<br>Supports **macOS 14 / 15 / 26+** | Open the `.dmg` and drag `CCMonitor.app` into `Applications` |
 | **macOS Portable Archive** | `CCMonitor-v*-macOS-Universal.zip` | Native **Apple Liquid Glass** on macOS 26 (graceful material fallback on 14/15) | Unzip and move `CCMonitor.app` to `Applications` |
-| **Windows Installer (Recommended)** | `CCMonitor-v*-Windows-x64-Setup.exe` | Windows 10 / 11 (x64, .NET 8 WPF self-contained) | Run the setup wizard (optional desktop shortcut & tray auto-start) |
-| **Windows Portable Archive** | `CCMonitor-v*-Windows-x64-Portable.zip` | Windows 10 / 11 (x64, zero-install single-file exe) | Unzip and run `CCMonitor.exe` directly |
+| **Windows Installer (Recommended)** | `CCMonitor-v*-Windows-x64-Setup.exe` | Windows 10 / 11 (x64, native .NET 8 WPF, self-contained — no runtime install needed) | Run the setup wizard (optional desktop shortcut & tray auto-start) |
+| **Windows Portable Archive** | `CCMonitor-v*-Windows-x64-Portable.zip` | Windows 10 / 11 (x64, zero-install single-file exe — no runtime install needed) | Unzip and run `CCMonitor.exe` directly |
 
 > [!TIP]
-> **macOS First-Launch Gatekeeper Note**: Because open-source builds use ad-hoc code signing, if macOS reports an unverified developer on first launch, run this one-liner in Terminal:
-> ```bash
-> xattr -cr /Applications/CCMonitor.app
-> ```
+> **First-Launch Security Prompts (Open-Source Builds)**
+> - **macOS (Gatekeeper)**: Open-source builds use ad-hoc code signing. If macOS reports an unverified developer on first launch, run this one-liner in Terminal:
+>   ```bash
+>   xattr -cr /Applications/CCMonitor.app
+>   ```
+> - **Windows (SmartScreen)**: Open-source builds are unsigned. If Windows Defender SmartScreen displays a warning on first launch, click **More info** → **Run anyway**.
 
 ---
 
@@ -98,9 +100,10 @@ Instead of checking a single generic endpoint, the dashboard concurrently probes
 - **5m Ultra-Light Trace Check**: Fetches a ~150-byte edge trace and triggers a full refresh only if your exit IP changes or enters a restricted region;
 - **Non-Intrusive Native Alerts**: Plays a subtle alert sound and posts a native banner notification (with automatic IP masking) without stealing keyboard focus from your terminal.
 
-### 6. Instant Process-Scoped CLI Kill-Switch & Transparent One-Click Repair
-- **Cut / Restore CLI Network**: Injects a top-priority `PROCESS-NAME,claude,REJECT` rule into Clash (enforcing `find-process-mode: strict`, terminating active `claude` sockets immediately, and auto-rolling back on error)—freezing terminal `claude` traffic while keeping your browser and other apps online;
-- **5-Step Transparent Repair Checklist**: Clearly previews every file edit, command, and admin/UAC requirement before repairing TUN mode, pinned routing rules, system timezone, or IPv6 bypasses.
+### 6. Instant Process-Scoped CLI Kill-Switch, Live Kernel Audit & One-Click Repair
+- **Live Clash Verge / Mihomo Audit**: Connects directly to the running Mihomo controller (Unix socket on macOS / hashed named pipe `\\.\pipe\verge-mihomo-*` on Windows) to verify that all 6 gold-standard rules are actually active in memory—never trusting stale config files alone;
+- **Cut / Restore CLI Network**: Injects top-priority `REJECT` rules into Clash (covering native `claude` / `claude.exe` as well as npm-installed `node.exe` Anthropic traffic on Windows, enforcing `find-process-mode: strict`, closing active CLI sockets immediately, and auto-rolling back on error)—freezing terminal `claude` traffic while keeping your browser and other apps online;
+- **5-Step Transparent Repair Checklist**: Clearly previews every file edit, command, and admin/UAC requirement before repairing TUN mode, pinned routing rules, system timezone, or physical Wi-Fi/Ethernet IPv6 bypasses.
 
 ---
 
