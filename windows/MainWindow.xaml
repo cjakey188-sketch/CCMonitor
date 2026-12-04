@@ -1,0 +1,769 @@
+<Window x:Class="ClaudeCodeMonitor.MainWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="CCMonitor"
+        Width="1120" Height="850"
+        MinWidth="940" MinHeight="620"
+        WindowStartupLocation="CenterScreen"
+        Background="{DynamicResource BgPrimary}"
+        Foreground="{DynamicResource TextPrimary}"
+        FontFamily="Segoe UI Variable Text, Segoe UI, Microsoft YaHei UI"
+        UseLayoutRounding="True"
+        SnapsToDevicePixels="True"
+        TextOptions.TextFormattingMode="Display"
+        TextOptions.TextRenderingMode="ClearType">
+
+    <Window.Resources>
+        <!-- Theme Brushes (dynamically updated in ApplyThemeResources) -->
+        <SolidColorBrush x:Key="BgPrimary" Color="#FF111621" />
+        <LinearGradientBrush x:Key="CanvasBgBrush" StartPoint="0,0" EndPoint="1,1">
+            <GradientStop Color="#FF131926" Offset="0.0" />
+            <GradientStop Color="#FF0F141F" Offset="0.55" />
+            <GradientStop Color="#FF111824" Offset="1.0" />
+        </LinearGradientBrush>
+        <SolidColorBrush x:Key="HeaderBg" Color="#F2171E2C" />
+        <LinearGradientBrush x:Key="CardBgBrush" StartPoint="0,0" EndPoint="0,1">
+            <GradientStop Color="#E81D2536" Offset="0.0" />
+            <GradientStop Color="#E6182030" Offset="1.0" />
+        </LinearGradientBrush>
+        <LinearGradientBrush x:Key="PrimaryCardBgBrush" StartPoint="0,0" EndPoint="1,1">
+            <GradientStop Color="#E8182C32" Offset="0.0" />
+            <GradientStop Color="#E6182231" Offset="1.0" />
+        </LinearGradientBrush>
+        <SolidColorBrush x:Key="PrimaryCardBorder" Color="#4810B981" />
+        <SolidColorBrush x:Key="CardBorder" Color="#1EFFFFFF" />
+        <SolidColorBrush x:Key="SubtleFill" Color="#12FFFFFF" />
+        <SolidColorBrush x:Key="SubtleHoverFill" Color="#20FFFFFF" />
+        <SolidColorBrush x:Key="DividerBrush" Color="#18FFFFFF" />
+        <SolidColorBrush x:Key="PillBg" Color="#18FFFFFF" />
+        <SolidColorBrush x:Key="PillBorder" Color="#26FFFFFF" />
+        <SolidColorBrush x:Key="PillHoverBg" Color="#28FFFFFF" />
+        <SolidColorBrush x:Key="CountryBadgeBg" Color="#263B82F6" />
+        <SolidColorBrush x:Key="CountryBadgeFg" Color="#FF93C5FD" />
+        <SolidColorBrush x:Key="TextPrimary" Color="#FFF1F5F9" />
+        <SolidColorBrush x:Key="TextSecondary" Color="#FF94A3B8" />
+        <SolidColorBrush x:Key="TextMuted" Color="#FF64748B" />
+        <SolidColorBrush x:Key="ScrollThumbBrush" Color="#3D94A3B8" />
+        <SolidColorBrush x:Key="ScrollThumbHoverBrush" Color="#7894A3B8" />
+        <SolidColorBrush x:Key="ScrollThumbDragBrush" Color="#AA94A3B8" />
+        <SolidColorBrush x:Key="MenuBg" Color="#F81A2233" />
+        <SolidColorBrush x:Key="MenuBorder" Color="#2EFFFFFF" />
+        <SolidColorBrush x:Key="MenuHoverBg" Color="#24FFFFFF" />
+
+        <!-- Sleek macOS / Fluent Slim Overlay ScrollBar -->
+        <Style x:Key="SlimScrollThumb" TargetType="Thumb">
+            <Setter Property="SnapsToDevicePixels" Value="True" />
+            <Setter Property="OverridesDefaultStyle" Value="True" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Thumb">
+                        <Border x:Name="ThumbBar"
+                                Background="{DynamicResource ScrollThumbBrush}"
+                                CornerRadius="3.5"
+                                Margin="2,2,2,2" />
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="ThumbBar" Property="Background" Value="{DynamicResource ScrollThumbHoverBrush}" />
+                            </Trigger>
+                            <Trigger Property="IsDragging" Value="True">
+                                <Setter TargetName="ThumbBar" Property="Background" Value="{DynamicResource ScrollThumbDragBrush}" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <Style x:Key="InvisibleRepeatButton" TargetType="RepeatButton">
+            <Setter Property="OverridesDefaultStyle" Value="True" />
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="Focusable" Value="False" />
+            <Setter Property="IsTabStop" Value="False" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="RepeatButton">
+                        <Rectangle Fill="Transparent" />
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <Style TargetType="ScrollBar">
+            <Setter Property="OverridesDefaultStyle" Value="True" />
+            <Setter Property="Stylus.IsFlicksEnabled" Value="False" />
+            <Setter Property="Width" Value="10" />
+            <Setter Property="MinWidth" Value="10" />
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="ScrollBar">
+                        <Grid Background="Transparent" Margin="0,4,1,4">
+                            <Track x:Name="PART_Track" IsDirectionReversed="True" Focusable="False">
+                                <Track.DecreaseRepeatButton>
+                                    <RepeatButton Style="{StaticResource InvisibleRepeatButton}" Command="ScrollBar.PageUpCommand" />
+                                </Track.DecreaseRepeatButton>
+                                <Track.Thumb>
+                                    <Thumb Style="{StaticResource SlimScrollThumb}" />
+                                </Track.Thumb>
+                                <Track.IncreaseRepeatButton>
+                                    <RepeatButton Style="{StaticResource InvisibleRepeatButton}" Command="ScrollBar.PageDownCommand" />
+                                </Track.IncreaseRepeatButton>
+                            </Track>
+                        </Grid>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+            <Style.Triggers>
+                <Trigger Property="Orientation" Value="Horizontal">
+                    <Setter Property="Width" Value="Auto" />
+                    <Setter Property="MinWidth" Value="0" />
+                    <Setter Property="Height" Value="10" />
+                    <Setter Property="MinHeight" Value="10" />
+                    <Setter Property="Template">
+                        <Setter.Value>
+                            <ControlTemplate TargetType="ScrollBar">
+                                <Grid Background="Transparent" Margin="4,0,4,1">
+                                    <Track x:Name="PART_Track" IsDirectionReversed="False" Focusable="False">
+                                        <Track.DecreaseRepeatButton>
+                                            <RepeatButton Style="{StaticResource InvisibleRepeatButton}" Command="ScrollBar.PageLeftCommand" />
+                                        </Track.DecreaseRepeatButton>
+                                        <Track.Thumb>
+                                            <Thumb Style="{StaticResource SlimScrollThumb}" />
+                                        </Track.Thumb>
+                                        <Track.IncreaseRepeatButton>
+                                            <RepeatButton Style="{StaticResource InvisibleRepeatButton}" Command="ScrollBar.PageRightCommand" />
+                                        </Track.IncreaseRepeatButton>
+                                    </Track>
+                                </Grid>
+                            </ControlTemplate>
+                        </Setter.Value>
+                    </Setter>
+                </Trigger>
+            </Style.Triggers>
+        </Style>
+
+        <!-- Theme-aware ContextMenu, MenuItem, Separator & ToolTip -->
+        <Style TargetType="ContextMenu">
+            <Setter Property="SnapsToDevicePixels" Value="True" />
+            <Setter Property="HasDropShadow" Value="True" />
+            <Setter Property="OverridesDefaultStyle" Value="True" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="ContextMenu">
+                        <Border Background="{DynamicResource MenuBg}"
+                                BorderBrush="{DynamicResource MenuBorder}"
+                                BorderThickness="1"
+                                CornerRadius="10"
+                                Padding="4">
+                            <StackPanel IsItemsHost="True" KeyboardNavigation.DirectionalNavigation="Cycle" />
+                        </Border>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <Style TargetType="MenuItem">
+            <Setter Property="Foreground" Value="{DynamicResource TextPrimary}" />
+            <Setter Property="FontSize" Value="12" />
+            <Setter Property="Padding" Value="10,6" />
+            <Setter Property="OverridesDefaultStyle" Value="True" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="MenuItem">
+                        <Border x:Name="ItemBd" Background="Transparent" CornerRadius="6" Padding="{TemplateBinding Padding}">
+                            <ContentPresenter ContentSource="Header" VerticalAlignment="Center" />
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsHighlighted" Value="True">
+                                <Setter TargetName="ItemBd" Property="Background" Value="{DynamicResource MenuHoverBg}" />
+                            </Trigger>
+                            <Trigger Property="IsEnabled" Value="False">
+                                <Setter Property="Foreground" Value="{DynamicResource TextSecondary}" />
+                                <Setter Property="Opacity" Value="0.72" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <Style TargetType="Separator">
+            <Setter Property="Height" Value="1" />
+            <Setter Property="Margin" Value="6,4" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Separator">
+                        <Border Height="1" Background="{DynamicResource DividerBrush}" />
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <Style TargetType="ToolTip">
+            <Setter Property="Background" Value="{DynamicResource MenuBg}" />
+            <Setter Property="Foreground" Value="{DynamicResource TextPrimary}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource MenuBorder}" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="Padding" Value="8,5" />
+            <Setter Property="FontSize" Value="11.5" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="ToolTip">
+                        <Border Background="{TemplateBinding Background}"
+                                BorderBrush="{TemplateBinding BorderBrush}"
+                                BorderThickness="{TemplateBinding BorderThickness}"
+                                CornerRadius="8"
+                                Padding="{TemplateBinding Padding}">
+                            <ContentPresenter />
+                        </Border>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <!-- Frosted Glass Card Styles -->
+        <Style x:Key="GlassCardStyle" TargetType="Border">
+            <Setter Property="Background" Value="{DynamicResource CardBgBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource CardBorder}" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="CornerRadius" Value="16" />
+            <Setter Property="Padding" Value="16,14" />
+        </Style>
+
+        <Style x:Key="PrimaryGlassCardStyle" TargetType="Border" BasedOn="{StaticResource GlassCardStyle}">
+            <Setter Property="Background" Value="{DynamicResource PrimaryCardBgBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource PrimaryCardBorder}" />
+        </Style>
+
+        <!-- Toolbar Pill Button -->
+        <Style x:Key="GlassPillButton" TargetType="Button">
+            <Setter Property="Foreground" Value="{DynamicResource TextPrimary}" />
+            <Setter Property="Background" Value="{DynamicResource PillBg}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource PillBorder}" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="Padding" Value="12,6" />
+            <Setter Property="FontSize" Value="12" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="Bd"
+                                Background="{TemplateBinding Background}"
+                                BorderBrush="{TemplateBinding BorderBrush}"
+                                BorderThickness="{TemplateBinding BorderThickness}"
+                                CornerRadius="15"
+                                Padding="{TemplateBinding Padding}">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Bd" Property="Opacity" Value="0.88" />
+                            </Trigger>
+                            <Trigger Property="IsPressed" Value="True">
+                                <Setter TargetName="Bd" Property="Opacity" Value="0.76" />
+                            </Trigger>
+                            <Trigger Property="IsEnabled" Value="False">
+                                <Setter TargetName="Bd" Property="Opacity" Value="0.42" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <!-- Ghost Icon Copy Button -->
+        <Style x:Key="GhostIconButton" TargetType="Button">
+            <Setter Property="Foreground" Value="{DynamicResource TextSecondary}" />
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="BorderThickness" Value="0" />
+            <Setter Property="Padding" Value="6,4" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="Bd" Background="{TemplateBinding Background}" CornerRadius="7" Padding="{TemplateBinding Padding}">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Bd" Property="Background" Value="{DynamicResource SubtleHoverFill}" />
+                                <Setter Property="Foreground" Value="{DynamicResource TextPrimary}" />
+                            </Trigger>
+                            <Trigger Property="IsPressed" Value="True">
+                                <Setter TargetName="Bd" Property="Opacity" Value="0.75" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <!-- Compact Card Icon Geometry Style -->
+        <Style x:Key="CardHeaderIcon" TargetType="Path">
+            <Setter Property="Width" Value="13" />
+            <Setter Property="Height" Value="13" />
+            <Setter Property="Stretch" Value="Uniform" />
+            <Setter Property="Stroke" Value="{DynamicResource TextSecondary}" />
+            <Setter Property="StrokeThickness" Value="1.5" />
+            <Setter Property="StrokeStartLineCap" Value="Round" />
+            <Setter Property="StrokeEndLineCap" Value="Round" />
+            <Setter Property="StrokeLineJoin" Value="Round" />
+            <Setter Property="Margin" Value="0,0,7,0" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+        </Style>
+
+        <Style x:Key="BtnIcon" TargetType="Path">
+            <Setter Property="Width" Value="12.5" />
+            <Setter Property="Height" Value="12.5" />
+            <Setter Property="Stretch" Value="Uniform" />
+            <Setter Property="Stroke" Value="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" />
+            <Setter Property="StrokeThickness" Value="1.6" />
+            <Setter Property="StrokeStartLineCap" Value="Round" />
+            <Setter Property="StrokeEndLineCap" Value="Round" />
+            <Setter Property="StrokeLineJoin" Value="Round" />
+            <Setter Property="Margin" Value="0,0,6,0" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+        </Style>
+    </Window.Resources>
+
+    <Grid Background="{DynamicResource CanvasBgBrush}">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+        </Grid.RowDefinitions>
+
+        <!-- 1. Top Frosted Header Bar -->
+        <Border Grid.Row="0" Background="{DynamicResource HeaderBg}" BorderBrush="{DynamicResource DividerBrush}" BorderThickness="0,0,0,1" Padding="18,12">
+            <DockPanel LastChildFill="False">
+                <StackPanel DockPanel.Dock="Left" Orientation="Horizontal" VerticalAlignment="Center">
+                    <Image Source="pack://application:,,,/Assets/app.ico" Width="34" Height="34" Margin="0,0,11,0" RenderOptions.BitmapScalingMode="HighQuality" VerticalAlignment="Center" />
+                    <StackPanel VerticalAlignment="Center">
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock x:Name="AppTitleText" Text="CCMonitor" FontSize="15" FontWeight="Bold" VerticalAlignment="Center" />
+                            <Border x:Name="OverallPill" CornerRadius="10" Padding="9,2" Margin="8,0,0,0" Background="#2422C55E" BorderBrush="#4422C55E" BorderThickness="0.8" VerticalAlignment="Center">
+                                <TextBlock x:Name="OverallPillText" Text="Checking" FontSize="11" FontWeight="SemiBold" Foreground="#FF22C55E" />
+                            </Border>
+                            <Button x:Name="BtnStatusLegend" Content="?" Style="{StaticResource GlassPillButton}" Padding="6,1" FontSize="10.5" Margin="6,0,0,0" VerticalAlignment="Center" Click="BtnStatusLegend_Click" />
+                        </StackPanel>
+                        <TextBlock x:Name="HeaderSubtitleText" Text="Checking network &amp; host…" FontSize="11" Foreground="{DynamicResource TextSecondary}" Margin="0,2,0,0" />
+                    </StackPanel>
+                </StackPanel>
+
+                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                    <!-- Sentinel Button -->
+                    <Button x:Name="BtnSentinel" Style="{StaticResource GlassPillButton}" Background="#1F10B981" BorderBrush="#4810B981" Foreground="#FF34D399" Margin="0,0,7,0" Click="BtnSentinel_Click">
+                        <StackPanel Orientation="Horizontal">
+                            <Path Style="{StaticResource BtnIcon}" Data="M8,12 A4,4 0 0 1 8,4 M16,4 A4,4 0 0 1 16,12 M5,14.5 A8,8 0 0 1 5,1.5 M19,1.5 A8,8 0 0 1 19,14.5 M12,8 A1,1 0 1 0 12.01,8 Z" />
+                            <TextBlock x:Name="BtnSentinelLabel" Text="Sentinel ▾" VerticalAlignment="Center" />
+                        </StackPanel>
+                    </Button>
+
+                    <!-- Hide IP Button -->
+                    <Button x:Name="BtnMaskIp" Style="{StaticResource GlassPillButton}" Margin="0,0,7,0" Click="BtnMaskIp_Click">
+                        <StackPanel Orientation="Horizontal">
+                            <Path Style="{StaticResource BtnIcon}" Data="M2,12 C4.5,7 8,5 12,5 C16,5 19.5,7 22,12 C19.5,17 16,19 12,19 C8,19 4.5,17 2,12 Z M12,9 A3,3 0 1 0 12,15 A3,3 0 1 0 12,9 Z" />
+                            <TextBlock x:Name="BtnMaskIpLabel" Text="Hide IP" VerticalAlignment="Center" />
+                        </StackPanel>
+                    </Button>
+
+                    <!-- Netblock Button -->
+                    <Button x:Name="BtnNetblock" Style="{StaticResource GlassPillButton}" Background="#D9DC2626" BorderBrush="#66FCA5A5" Foreground="White" Margin="0,0,7,0" Click="BtnNetblock_Click">
+                        <StackPanel Orientation="Horizontal">
+                            <Path Style="{StaticResource BtnIcon}" Data="M3,3 L21,21 M8.5,16.5 A5,5 0 0 1 15.5,16.5 M5,12.5 A10,10 0 0 1 19,12.5 M12,20 L12.01,20" />
+                            <TextBlock x:Name="BtnNetblockLabel" Text="Cut CLI Net" VerticalAlignment="Center" />
+                        </StackPanel>
+                    </Button>
+
+                    <!-- Quick Fix Button -->
+                    <Button x:Name="BtnOneClickFix" Style="{StaticResource GlassPillButton}" Background="#CC2563EB" BorderBrush="#5593C5FD" Foreground="White" Margin="0,0,7,0" Click="BtnOneClickFix_Click">
+                        <StackPanel Orientation="Horizontal">
+                            <Path Style="{StaticResource BtnIcon}" Data="M15,4 L20,9 L8,21 L3,16 Z M12,7 L17,12 M5,3 L5,6 M3.5,4.5 L6.5,4.5" />
+                            <TextBlock x:Name="BtnOneClickFixLabel" Text="Quick Fix" VerticalAlignment="Center" />
+                        </StackPanel>
+                    </Button>
+
+                    <!-- Re-check Button -->
+                    <Button x:Name="BtnRefresh" Style="{StaticResource GlassPillButton}" Margin="0,0,7,0" Click="BtnRefresh_Click">
+                        <StackPanel Orientation="Horizontal">
+                            <Path Style="{StaticResource BtnIcon}" Data="M20,12 A8,8 0 1 1 17.5,6.2 M20,4 L20,8.5 L15.5,8.5" />
+                            <TextBlock x:Name="BtnRefreshLabel" Text="Re-check" VerticalAlignment="Center" />
+                        </StackPanel>
+                    </Button>
+
+                    <!-- Language Button -->
+                    <Button x:Name="BtnLang" Style="{StaticResource GlassPillButton}" Margin="0,0,7,0" Click="BtnLang_Click">
+                        <StackPanel Orientation="Horizontal">
+                            <Path Style="{StaticResource BtnIcon}" Data="M12,2 A10,10 0 1 0 12,22 A10,10 0 1 0 12,2 Z M2,12 L22,12 M12,2 C15,5.5 15,18.5 12,22 C9,18.5 9,5.5 12,2 Z" />
+                            <TextBlock x:Name="BtnLangLabel" Text="EN" VerticalAlignment="Center" />
+                        </StackPanel>
+                    </Button>
+
+                    <!-- Theme Button -->
+                    <Button x:Name="BtnTheme" Style="{StaticResource GlassPillButton}" Click="BtnTheme_Click">
+                        <StackPanel Orientation="Horizontal">
+                            <Path x:Name="BtnThemeIcon" Style="{StaticResource BtnIcon}" Data="M21,12.8 A9,9 0 1 1 11.2,3 A7,7 0 0 0 21,12.8 Z" />
+                            <TextBlock x:Name="BtnThemeLabel" Text="Dark" VerticalAlignment="Center" />
+                        </StackPanel>
+                    </Button>
+                </StackPanel>
+            </DockPanel>
+        </Border>
+
+        <!-- Scrollable Main Dashboard -->
+        <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" PanningMode="VerticalOnly">
+            <StackPanel Margin="18,16,14,24">
+
+                <!-- Conditional Banners -->
+                <Border x:Name="ActionBannerCard" Visibility="Collapsed" CornerRadius="13" Padding="13,10" Margin="0,0,0,12" Background="#223B82F6" BorderBrush="#4D3B82F6" BorderThickness="1">
+                    <DockPanel>
+                        <Button x:Name="BtnDismissBanner" DockPanel.Dock="Right" Content="Dismiss" Style="{StaticResource GlassPillButton}" Padding="9,3" FontSize="11" Margin="8,0,0,0" Click="BtnDismissBanner_Click" />
+                        <TextBlock x:Name="ActionBannerText" Text="" FontSize="12.5" VerticalAlignment="Center" TextWrapping="Wrap" />
+                    </DockPanel>
+                </Border>
+
+                <Border x:Name="NoSubBannerCard" Visibility="Collapsed" CornerRadius="14" Padding="14,12" Margin="0,0,0,12" Background="#2CF59E0B" BorderBrush="#66F59E0B" BorderThickness="1">
+                    <StackPanel>
+                        <TextBlock x:Name="NoSubBannerTitle" Text="No Subscription in Clash Verge" FontSize="13" FontWeight="Bold" Foreground="#FFFBBF24" />
+                        <TextBlock x:Name="NoSubBannerBody" Text="" FontSize="12" Margin="0,4,0,9" TextWrapping="Wrap" />
+                        <StackPanel Orientation="Horizontal">
+                            <Button x:Name="BtnOpenClashVerge" Content="Open Clash Verge" Style="{StaticResource GlassPillButton}" Background="#D9EA580C" BorderBrush="#66FDBA74" Foreground="White" Padding="11,4" FontSize="11.5" Margin="0,0,8,0" Click="BtnOpenClashVerge_Click" />
+                            <Button x:Name="BtnNoSubRecheck" Content="Re-check" Style="{StaticResource GlassPillButton}" Padding="11,4" FontSize="11.5" Click="BtnRefresh_Click" />
+                        </StackPanel>
+                    </StackPanel>
+                </Border>
+
+                <Border x:Name="RestrictedBannerCard" Visibility="Collapsed" CornerRadius="13" Padding="13,10" Margin="0,0,0,12" Background="#2CEF4444" BorderBrush="#66EF4444" BorderThickness="1">
+                    <TextBlock x:Name="RestrictedBannerText" Text="" FontSize="12.5" FontWeight="SemiBold" Foreground="#FFFCA5A5" TextWrapping="Wrap" />
+                </Border>
+
+                <Border x:Name="Ipv6BannerCard" Visibility="Collapsed" CornerRadius="13" Padding="13,10" Margin="0,0,0,12" Background="#24F59E0B" BorderBrush="#52F59E0B" BorderThickness="1">
+                    <TextBlock x:Name="Ipv6BannerText" Text="" FontSize="12.5" Foreground="#FFFCD34D" TextWrapping="Wrap" />
+                </Border>
+
+                <!-- 2. Three Hero Exit IP Cards -->
+                <Grid Margin="0,0,0,12">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="12" />
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="12" />
+                        <ColumnDefinition Width="*" />
+                    </Grid.ColumnDefinitions>
+
+                    <Border Grid.Column="0" Style="{StaticResource GlassCardStyle}">
+                        <StackPanel>
+                            <DockPanel Margin="0,0,0,10">
+                                <Button x:Name="BtnCopyChinaIp" DockPanel.Dock="Right" Style="{StaticResource GhostIconButton}" Click="BtnCopyChinaIp_Click" ToolTip="Copy IP">
+                                    <Path Width="13" Height="13" Stretch="Uniform" Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" StrokeThickness="1.5" Data="M8,8 L19,8 L19,20 L8,20 Z M5,16 L4,16 L4,4 L15,4 L15,5" />
+                                </Button>
+                                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                    <Path Style="{StaticResource CardHeaderIcon}" Data="M12,2 A10,10 0 1 0 12,22 A10,10 0 1 0 12,2 Z M2,12 L22,12 M12,2 C15,5.5 15,18.5 12,22 C9,18.5 9,5.5 12,2 Z" />
+                                    <TextBlock x:Name="ChinaCardTitle" Text="China Direct IPv4" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource TextSecondary}" VerticalAlignment="Center" />
+                                </StackPanel>
+                            </DockPanel>
+                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,0,6">
+                                <Border x:Name="ChinaCountryBadge" CornerRadius="5" Padding="6,2" Margin="0,0,8,0" Background="{DynamicResource CountryBadgeBg}" VerticalAlignment="Center" Visibility="Collapsed">
+                                    <TextBlock x:Name="ChinaCountryCodeText" Text="CN" FontSize="10.5" FontWeight="Bold" Foreground="{DynamicResource CountryBadgeFg}" />
+                                </Border>
+                                <TextBlock x:Name="ChinaIpText" Text="Checking…" FontFamily="Cascadia Mono, Consolas" FontSize="19" FontWeight="Bold" VerticalAlignment="Center" />
+                            </StackPanel>
+                            <TextBlock x:Name="ChinaGeoText" Text="Probing domestic direct split…" FontSize="11.5" Foreground="{DynamicResource TextSecondary}" TextTrimming="CharacterEllipsis" />
+                        </StackPanel>
+                    </Border>
+
+                    <Border Grid.Column="2" Style="{StaticResource GlassCardStyle}">
+                        <StackPanel>
+                            <DockPanel Margin="0,0,0,10">
+                                <Button x:Name="BtnCopyCfIp" DockPanel.Dock="Right" Style="{StaticResource GhostIconButton}" Click="BtnCopyCfIp_Click" ToolTip="Copy IP">
+                                    <Path Width="13" Height="13" Stretch="Uniform" Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" StrokeThickness="1.5" Data="M8,8 L19,8 L19,20 L8,20 Z M5,16 L4,16 L4,4 L15,4 L15,5" />
+                                </Button>
+                                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                    <Path Style="{StaticResource CardHeaderIcon}" Data="M6.5,19 L18,19 A4,4 0 0 0 18.5,11 A5.5,5.5 0 0 0 7.8,9.2 A4.2,4.2 0 0 0 6.5,19 Z" />
+                                    <TextBlock x:Name="CfCardTitle" Text="Cloudflare Exit" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource TextSecondary}" VerticalAlignment="Center" />
+                                </StackPanel>
+                            </DockPanel>
+                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,0,6">
+                                <Border x:Name="CfCountryBadge" CornerRadius="5" Padding="6,2" Margin="0,0,8,0" Background="{DynamicResource CountryBadgeBg}" VerticalAlignment="Center" Visibility="Collapsed">
+                                    <TextBlock x:Name="CfCountryCodeText" Text="US" FontSize="10.5" FontWeight="Bold" Foreground="{DynamicResource CountryBadgeFg}" />
+                                </Border>
+                                <TextBlock x:Name="CfIpText" Text="Checking…" FontFamily="Cascadia Mono, Consolas" FontSize="19" FontWeight="Bold" VerticalAlignment="Center" />
+                            </StackPanel>
+                            <TextBlock x:Name="CfGeoText" Text="Probing general proxy exit…" FontSize="11.5" Foreground="{DynamicResource TextSecondary}" TextTrimming="CharacterEllipsis" />
+                        </StackPanel>
+                    </Border>
+
+                    <Border x:Name="ClaudeHeroCard" Grid.Column="4" Style="{StaticResource PrimaryGlassCardStyle}">
+                        <StackPanel>
+                            <DockPanel Margin="0,0,0,10">
+                                <Button x:Name="BtnCopyClaudeIp" DockPanel.Dock="Right" Style="{StaticResource GhostIconButton}" Click="BtnCopyClaudeIp_Click" ToolTip="Copy IP">
+                                    <Path Width="13" Height="13" Stretch="Uniform" Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" StrokeThickness="1.5" Data="M8,8 L19,8 L19,20 L8,20 Z M5,16 L4,16 L4,4 L15,4 L15,5" />
+                                </Button>
+                                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                    <Path Style="{StaticResource CardHeaderIcon}" Stroke="#FF34D399" Data="M12,2 L14,9 L21,11 L14,13 L12,20 L10,13 L3,11 L10,9 Z" />
+                                    <TextBlock x:Name="ClaudeCardTitle" Text="Claude AI Exit" FontSize="12" FontWeight="SemiBold" Foreground="#FF34D399" VerticalAlignment="Center" />
+                                </StackPanel>
+                            </DockPanel>
+                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,0,6">
+                                <Border x:Name="ClaudeCountryBadge" CornerRadius="5" Padding="6,2" Margin="0,0,8,0" Background="#2810B981" VerticalAlignment="Center" Visibility="Collapsed">
+                                    <TextBlock x:Name="ClaudeCountryCodeText" Text="US" FontSize="10.5" FontWeight="Bold" Foreground="#FF34D399" />
+                                </Border>
+                                <TextBlock x:Name="ClaudeIpText" Text="Checking…" FontFamily="Cascadia Mono, Consolas" FontSize="19" FontWeight="Bold" VerticalAlignment="Center" />
+                            </StackPanel>
+                            <TextBlock x:Name="ClaudeGeoText" Text="Probing Claude handshake exit…" FontSize="11.5" Foreground="{DynamicResource TextSecondary}" TextTrimming="CharacterEllipsis" />
+                        </StackPanel>
+                    </Border>
+                </Grid>
+
+                <!-- 3. Trust Score + IP Properties + Security Flags -->
+                <Grid Margin="0,0,0,12">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="12" />
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="12" />
+                        <ColumnDefinition Width="*" />
+                    </Grid.ColumnDefinitions>
+
+                    <Border Grid.Column="0" Style="{StaticResource GlassCardStyle}">
+                        <Grid>
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto" />
+                                <RowDefinition Height="*" />
+                                <RowDefinition Height="Auto" />
+                            </Grid.RowDefinitions>
+                            <StackPanel Grid.Row="0" Orientation="Horizontal" Margin="0,0,0,10">
+                                <Path Style="{StaticResource CardHeaderIcon}" Data="M4,16 A8,8 0 1 1 20,16 M12,12 L16,8 M12,12 A1.2,1.2 0 1 0 12.01,12 Z" />
+                                <TextBlock x:Name="TrustCardTitle" Text="Trust Score" FontSize="12.5" FontWeight="SemiBold" Foreground="{DynamicResource TextSecondary}" VerticalAlignment="Center" />
+                            </StackPanel>
+                            <StackPanel Grid.Row="1">
+                                <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,0,6">
+                                    <TextBlock x:Name="TrustScoreNumber" Text="—" FontSize="36" FontWeight="ExtraBold" LineHeight="40" Margin="0,0,10,0" />
+                                    <Border x:Name="TrustBadge" CornerRadius="10" Padding="9,3" VerticalAlignment="Center" Background="#2294A3B8" BorderBrush="#4494A3B8" BorderThickness="0.8">
+                                        <TextBlock x:Name="TrustBadgeText" Text="Checking" FontSize="11" FontWeight="SemiBold" />
+                                    </Border>
+                                </StackPanel>
+                                <TextBlock x:Name="TrustCaptionText" Text="Waiting for exit reputation…" FontSize="12" Foreground="{DynamicResource TextSecondary}" TextWrapping="Wrap" Margin="0,0,0,10" />
+                                <Grid x:Name="TrustBarHost" Height="16" Margin="0,2,0,4" SizeChanged="TrustBarHost_SizeChanged">
+                                    <Border x:Name="TrustGradientTrack" Height="7" CornerRadius="3.5" VerticalAlignment="Center" Opacity="0.90">
+                                        <Border.Background>
+                                            <LinearGradientBrush StartPoint="0,0.5" EndPoint="1,0.5">
+                                                <GradientStop Color="#FFEF4444" Offset="0.0" />
+                                                <GradientStop Color="#FFF97316" Offset="0.33" />
+                                                <GradientStop Color="#FFEAB308" Offset="0.66" />
+                                                <GradientStop Color="#FF22C55E" Offset="1.0" />
+                                            </LinearGradientBrush>
+                                        </Border.Background>
+                                    </Border>
+                                    <Canvas x:Name="TrustThumbCanvas" Height="16" IsHitTestVisible="False">
+                                        <Ellipse x:Name="TrustThumbDot" Width="14" Height="14" Fill="White" Stroke="#44000000" StrokeThickness="1" Canvas.Top="1" Visibility="Collapsed" />
+                                    </Canvas>
+                                </Grid>
+                                <Grid Margin="0,0,0,12">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="Auto" />
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock x:Name="TrustScaleLow" Grid.Column="0" Text="0 High Risk" FontSize="10" Foreground="{DynamicResource TextMuted}" />
+                                    <TextBlock Grid.Column="2" Text="25" FontSize="10" Foreground="{DynamicResource TextMuted}" />
+                                    <TextBlock Grid.Column="4" Text="50" FontSize="10" Foreground="{DynamicResource TextMuted}" />
+                                    <TextBlock Grid.Column="6" Text="75" FontSize="10" Foreground="{DynamicResource TextMuted}" />
+                                    <TextBlock x:Name="TrustScaleHigh" Grid.Column="8" Text="100 Trusted" FontSize="10" Foreground="{DynamicResource TextMuted}" />
+                                </Grid>
+                            </StackPanel>
+                            <StackPanel Grid.Row="2">
+                                <Border Height="1" Background="{DynamicResource DividerBrush}" Margin="0,0,0,10" />
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="Auto" />
+                                        <ColumnDefinition Width="*" />
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock x:Name="RegionSupportLabel" Grid.Column="0" Text="Claude Region" FontSize="12" Foreground="{DynamicResource TextSecondary}" VerticalAlignment="Center" Margin="0,0,10,0" />
+                                    <Border x:Name="RegionSupportBadge" Grid.Column="1" HorizontalAlignment="Right" CornerRadius="10" Padding="9,2.5" Background="#2222C55E" BorderBrush="#4422C55E" BorderThickness="0.8">
+                                        <TextBlock x:Name="RegionSupportText" Text="Checking" FontSize="11" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
+                                    </Border>
+                                </Grid>
+                            </StackPanel>
+                        </Grid>
+                    </Border>
+
+                    <Border Grid.Column="2" Style="{StaticResource GlassCardStyle}">
+                        <StackPanel>
+                            <StackPanel Orientation="Horizontal" Margin="0,0,0,10">
+                                <Path Style="{StaticResource CardHeaderIcon}" Data="M4,20 L4,6 L12,3 L12,20 M12,9 L20,9 L20,20 M2,20 L22,20 M7,9 L9,9 M7,13 L9,13 M15,13 L17,13" />
+                                <TextBlock x:Name="IpPropsCardTitle" Text="Exit IP Info" FontSize="12.5" FontWeight="SemiBold" Foreground="{DynamicResource TextSecondary}" VerticalAlignment="Center" />
+                            </StackPanel>
+                            <StackPanel x:Name="IpPropsList" />
+                        </StackPanel>
+                    </Border>
+
+                    <Border Grid.Column="4" Style="{StaticResource GlassCardStyle}">
+                        <StackPanel>
+                            <StackPanel Orientation="Horizontal" Margin="0,0,0,10">
+                                <Path Style="{StaticResource CardHeaderIcon}" Data="M12,3 L20,6.5 L20,12.5 C20,17 16.5,20 12,21.5 C7.5,20 4,17 4,12.5 L4,6.5 Z M9.5,12.5 L11.5,14.5 L15,10" />
+                                <TextBlock x:Name="IpSecurityCardTitle" Text="IP Security" FontSize="12.5" FontWeight="SemiBold" Foreground="{DynamicResource TextSecondary}" VerticalAlignment="Center" />
+                            </StackPanel>
+                            <StackPanel x:Name="IpSecurityList" />
+                        </StackPanel>
+                    </Border>
+                </Grid>
+
+                <!-- 4. Availability + DNS Leak + WebRTC UDP Leak -->
+                <Grid Margin="0,0,0,12">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="12" />
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="12" />
+                        <ColumnDefinition Width="*" />
+                    </Grid.ColumnDefinitions>
+
+                    <Border Grid.Column="0" Style="{StaticResource GlassCardStyle}">
+                        <StackPanel>
+                            <DockPanel Margin="0,0,0,10">
+                                <Button x:Name="BtnPingRefresh" DockPanel.Dock="Right" Content="Ping" Style="{StaticResource GlassPillButton}" Padding="9,2.5" FontSize="11" HorizontalAlignment="Right" Click="BtnPingRefresh_Click" />
+                                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                    <Path Style="{StaticResource CardHeaderIcon}" Data="M3,12 L7,12 L9.5,6 L14.5,18 L17,12 L21,12" />
+                                    <TextBlock x:Name="AvailCardTitle" Text="Availability &amp; Latency" FontSize="12.5" FontWeight="SemiBold" Foreground="{DynamicResource TextSecondary}" VerticalAlignment="Center" />
+                                </StackPanel>
+                            </DockPanel>
+                            <StackPanel x:Name="AvailabilityList" />
+                        </StackPanel>
+                    </Border>
+
+                    <Border Grid.Column="2" Style="{StaticResource GlassCardStyle}">
+                        <StackPanel>
+                            <StackPanel Orientation="Horizontal" Margin="0,0,0,10">
+                                <Path Style="{StaticResource CardHeaderIcon}" Data="M11,4 A7,7 0 1 0 11,18 A7,7 0 1 0 11,4 Z M16.5,16.5 L21,21" />
+                                <TextBlock x:Name="DnsCardTitle" Text="DNS Leak" FontSize="12.5" FontWeight="SemiBold" Foreground="{DynamicResource TextSecondary}" VerticalAlignment="Center" />
+                            </StackPanel>
+                            <StackPanel x:Name="DnsLeakList" />
+                        </StackPanel>
+                    </Border>
+
+                    <Border Grid.Column="4" Style="{StaticResource GlassCardStyle}">
+                        <StackPanel>
+                            <StackPanel Orientation="Horizontal" Margin="0,0,0,10">
+                                <Path Style="{StaticResource CardHeaderIcon}" Data="M8,15 A5,5 0 0 1 8,9 M16,9 A5,5 0 0 1 16,15 M5,18 A9,9 0 0 1 5,6 M19,6 A9,9 0 0 1 19,18 M12,12 A1,1 0 1 0 12.01,12 Z" />
+                                <TextBlock x:Name="UdpCardTitle" Text="WebRTC / UDP Leak" FontSize="12.5" FontWeight="SemiBold" Foreground="{DynamicResource TextSecondary}" VerticalAlignment="Center" />
+                            </StackPanel>
+                            <StackPanel x:Name="UdpLeakList" />
+                        </StackPanel>
+                    </Border>
+                </Grid>
+
+                <!-- 5. Local Claude Code CLI + Windows Host Consistency -->
+                <Grid Margin="0,0,0,12">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="12" />
+                        <ColumnDefinition Width="*" />
+                    </Grid.ColumnDefinitions>
+
+                    <Border Grid.Column="0" Style="{StaticResource GlassCardStyle}">
+                        <StackPanel>
+                            <StackPanel Orientation="Horizontal" Margin="0,0,0,10">
+                                <Path Style="{StaticResource CardHeaderIcon}" Data="M4,5 L20,5 L20,19 L4,19 Z M8,10 L11,12.5 L8,15 M13,15 L16,15" />
+                                <TextBlock x:Name="CliCardTitle" Text="Local Claude CLI" FontSize="12.5" FontWeight="SemiBold" Foreground="{DynamicResource TextSecondary}" VerticalAlignment="Center" />
+                            </StackPanel>
+                            <StackPanel x:Name="CliAuditList" />
+                        </StackPanel>
+                    </Border>
+
+                    <Border Grid.Column="2" Style="{StaticResource GlassCardStyle}">
+                        <StackPanel>
+                            <StackPanel Orientation="Horizontal" Margin="0,0,0,10">
+                                <Path Style="{StaticResource CardHeaderIcon}" Data="M3,5 L21,5 L21,16 L3,16 Z M8,20 L16,20 M12,16 L12,20" />
+                                <TextBlock x:Name="HostCardTitle" Text="Host Consistency" FontSize="12.5" FontWeight="SemiBold" Foreground="{DynamicResource TextSecondary}" VerticalAlignment="Center" />
+                            </StackPanel>
+                            <StackPanel x:Name="HostAuditList" />
+                        </StackPanel>
+                    </Border>
+                </Grid>
+
+                <!-- 6. Clash 6-Pillar Gold Standard Card -->
+                <Border Style="{StaticResource GlassCardStyle}" Margin="0,0,0,12">
+                    <StackPanel>
+                        <DockPanel Margin="0,0,0,8">
+                            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" HorizontalAlignment="Right">
+                                <Border x:Name="StandardSummaryPill" CornerRadius="10" Padding="9,2.5" Margin="0,0,10,0" Background="#2222C55E" BorderBrush="#4422C55E" BorderThickness="0.8" VerticalAlignment="Center">
+                                    <TextBlock x:Name="StandardSummaryBadge" Text="Checking" FontSize="11" FontWeight="SemiBold" />
+                                </Border>
+                                <Button x:Name="BtnApplyStandard" Content="Apply Profile" Style="{StaticResource GlassPillButton}" Background="#CC4F46E5" BorderBrush="#55A5B4FC" Foreground="White" Padding="12,5" Click="BtnApplyStandard_Click" />
+                            </StackPanel>
+                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                <Path Style="{StaticResource CardHeaderIcon}" Data="M12,2 L20,6 L20,12 C20,17 16,20 12,22 C8,20 4,17 4,12 L4,6 Z M8.5,12 L11,14.5 L15.5,9.5" />
+                                <TextBlock x:Name="StandardCardTitle" Text="Clash Anti-Leak Profile (6)" FontSize="13" FontWeight="SemiBold" VerticalAlignment="Center" />
+                            </StackPanel>
+                        </DockPanel>
+                        <TextBlock x:Name="StandardDescText" Text="" FontSize="11.5" Foreground="{DynamicResource TextSecondary}" TextWrapping="Wrap" Margin="0,0,0,10" />
+                        <Border x:Name="StandardNoSubHint" Visibility="Collapsed" CornerRadius="10" Padding="10,7" Margin="0,0,0,10" Background="#24F59E0B" BorderBrush="#55F59E0B" BorderThickness="1">
+                            <DockPanel>
+                                <Button x:Name="BtnStdOpenClash" DockPanel.Dock="Right" Content="Open Clash Verge" Style="{StaticResource GlassPillButton}" Padding="8,2" FontSize="11" Margin="8,0,0,0" Click="BtnOpenClashVerge_Click" />
+                                <TextBlock x:Name="StandardNoSubHintText" Text="" FontSize="11.5" VerticalAlignment="Center" TextWrapping="Wrap" />
+                            </DockPanel>
+                        </Border>
+                        <UniformGrid x:Name="StandardPillarsGrid" Columns="2" />
+                    </StackPanel>
+                </Border>
+
+                <!-- 7. One-Click Repair Transparent Checklist -->
+                <Border Style="{StaticResource GlassCardStyle}" Margin="0,0,0,12">
+                    <StackPanel>
+                        <DockPanel Margin="0,0,0,8">
+                            <Button x:Name="BtnRunFixInline" DockPanel.Dock="Right" Content="Run Fix" Style="{StaticResource GlassPillButton}" Background="#CC2563EB" BorderBrush="#5593C5FD" Foreground="White" Padding="12,5" HorizontalAlignment="Right" Click="BtnOneClickFix_Click" />
+                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                <Path Style="{StaticResource CardHeaderIcon}" Data="M15,4 L20,9 L8,21 L3,16 Z M12,7 L17,12" />
+                                <TextBlock x:Name="RepairCardTitle" Text="Quick Fix (5 Steps)" FontSize="13" FontWeight="SemiBold" VerticalAlignment="Center" />
+                            </StackPanel>
+                        </DockPanel>
+                        <TextBlock x:Name="RepairDescText" Text="" FontSize="11.5" Foreground="{DynamicResource TextSecondary}" TextWrapping="Wrap" Margin="0,0,0,10" />
+                        <Border x:Name="RepairNoSubHint" Visibility="Collapsed" CornerRadius="10" Padding="10,7" Margin="0,0,0,10" Background="#24F59E0B" BorderBrush="#55F59E0B" BorderThickness="1">
+                            <DockPanel>
+                                <Button x:Name="BtnRepairOpenClash" DockPanel.Dock="Right" Content="Open Clash Verge" Style="{StaticResource GlassPillButton}" Padding="8,2" FontSize="11" Margin="8,0,0,0" Click="BtnOpenClashVerge_Click" />
+                                <TextBlock x:Name="RepairNoSubHintText" Text="" FontSize="11.5" VerticalAlignment="Center" TextWrapping="Wrap" />
+                            </DockPanel>
+                        </Border>
+                        <StackPanel x:Name="RepairPlanList" />
+                        <Border x:Name="RepairLogCard" Visibility="Collapsed" CornerRadius="11" Padding="11,9" Margin="0,8,0,0" Background="{DynamicResource SubtleFill}" BorderBrush="{DynamicResource CardBorder}" BorderThickness="1">
+                            <StackPanel>
+                                <DockPanel Margin="0,0,0,6">
+                                    <TextBlock x:Name="RepairLogTitle" Text="Repair Log" FontSize="11.5" FontWeight="SemiBold" Foreground="{DynamicResource TextSecondary}" VerticalAlignment="Center" />
+                                    <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" HorizontalAlignment="Right">
+                                        <Button x:Name="BtnCopyRepairLog" Content="Copy" Style="{StaticResource GlassPillButton}" Padding="8,2" FontSize="10.5" Margin="0,0,6,0" Click="BtnCopyRepairLog_Click" />
+                                        <Button x:Name="BtnClearRepairLog" Content="Clear" Style="{StaticResource GlassPillButton}" Padding="8,2" FontSize="10.5" Click="BtnClearRepairLog_Click" />
+                                    </StackPanel>
+                                </DockPanel>
+                                <ScrollViewer MaxHeight="160" VerticalScrollBarVisibility="Auto">
+                                    <StackPanel x:Name="RepairLogList" />
+                                </ScrollViewer>
+                            </StackPanel>
+                        </Border>
+                    </StackPanel>
+                </Border>
+
+                <!-- 8. Local Exit IP History -->
+                <Border Style="{StaticResource GlassCardStyle}">
+                    <StackPanel>
+                        <DockPanel Margin="0,0,0,8">
+                            <Button x:Name="BtnClearHistory" DockPanel.Dock="Right" Content="Clear" Style="{StaticResource GlassPillButton}" Padding="10,3" FontSize="11" HorizontalAlignment="Right" Click="BtnClearHistory_Click" />
+                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                <Path Style="{StaticResource CardHeaderIcon}" Data="M12,4 A8,8 0 1 0 20,12 M12,7 L12,12 L15.5,14 M17,3 L20,6 L16.5,7.5" />
+                                <TextBlock x:Name="HistoryCardTitle" Text="Exit IP History (Local Only)" FontSize="12.5" FontWeight="SemiBold" Foreground="{DynamicResource TextSecondary}" VerticalAlignment="Center" />
+                            </StackPanel>
+                        </DockPanel>
+                        <StackPanel x:Name="HistoryList" />
+                    </StackPanel>
+                </Border>
+
+            </StackPanel>
+        </ScrollViewer>
+    </Grid>
+</Window>

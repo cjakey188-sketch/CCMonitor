@@ -20,5 +20,7 @@ windows/SetupWizard/bin/
 windows/SetupWizard/obj/
 windows/SetupWizard/publish/
 windows/SetupWizard/payload.gz
+windows/Tests/bin/
+windows/Tests/obj/
 *.user
 *.suo

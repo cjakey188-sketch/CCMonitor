@@ -14,7 +14,7 @@ Menu Bar & System Tray Resident · 3-Way Split-Tunnel Audit · Raw RFC 5389 STUN
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-10b981.svg)](LICENSE)
 [![macOS](https://img.shields.io/badge/macOS-14%20%7C%2015%20%7C%2026%20Liquid%20Glass-0ea5e9.svg)](#download)
-[![Windows](https://img.shields.io/badge/Windows-Coming%20Soon-94a3b8.svg)](#download)
+[![Windows](https://img.shields.io/badge/Windows-10%20%7C%2011%20x64-2563eb.svg)](#download)
 [![Privacy](https://img.shields.io/badge/Telemetry-Zero%20Tracking-22c55e.svg)](#privacy)
 [![Release](https://img.shields.io/badge/Releases-Download%20Installers-f59e0b.svg)](../../releases/latest)
 
@@ -51,7 +51,8 @@ Grab the latest prebuilt installers from [**GitHub Releases**](../../releases/la
 |---|---|---|---|
 | **macOS Installer (Recommended)** | `CCMonitor-v*-macOS-Universal.dmg` | Universal (`Apple Silicon` & `Intel`)<br>Supports **macOS 14 / 15 / 26+** | Open the `.dmg` and drag `CCMonitor.app` into `Applications` |
 | **macOS Portable Archive** | `CCMonitor-v*-macOS-Universal.zip` | Native **Apple Liquid Glass** on macOS 26 (graceful material fallback on 14/15) | Unzip and move `CCMonitor.app` to `Applications` |
-| **Windows (x64)** | *Coming Soon* | Windows 10 / 11 (x64) | Currently under active polish — stay tuned! |
+| **Windows Installer (Recommended)** | `CCMonitor-v*-Windows-x64-Setup.exe` | Windows 10 / 11 (x64, .NET 8 WPF self-contained) | Run the setup wizard (optional desktop shortcut & tray auto-start) |
+| **Windows Portable Archive** | `CCMonitor-v*-Windows-x64-Portable.zip` | Windows 10 / 11 (x64, zero-install single-file exe) | Unzip and run `CCMonitor.exe` directly |
 
 > [!TIP]
 > **macOS First-Launch Gatekeeper Note**: Because open-source builds use ad-hoc code signing, if macOS reports an unverified developer on first launch, run this one-liner in Terminal:
@@ -165,8 +166,14 @@ bash ./tests/scripts-test.sh
 bash ./scripts/package-dmg.sh ./dist
 ```
 
-### Windows
-*Coming soon — the native Windows 10/11 client is currently being polished and will be released in an upcoming update.*
+### Windows (C# / .NET 8 WPF)
+```powershell
+# Run Windows xUnit tests
+dotnet test .\windows\Tests\CCMonitor.Tests.csproj -c Release
+
+# Build self-contained single-file CCMonitor.exe, Portable.zip, and (with Inno Setup 6) Setup.exe
+.\windows\build-windows.ps1
+```
 
 ---
 

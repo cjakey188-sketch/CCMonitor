@@ -1,9 +1,9 @@
 name: Release Installers
 
 # Manual dispatch only for now:
-# - Prevents automatic tag pushes (e.g. v1.0.0) from overwriting locally built
+# - Prevents automatic tag pushes (e.g. v1.0.4) from overwriting locally built
 #   macOS 26 SDK (native Liquid Glass) release artifacts.
-# - Windows build job will be re-enabled once the Windows version is finalized.
+# - Builds both macOS Universal (.dmg/.zip) and Windows x64 (Setup.exe & Portable.zip).
 on:
   workflow_dispatch:
     inputs:
@@ -59,9 +59,40 @@ jobs:
           name: release-macos
           path: ./dist/*
 
+  build-windows:
+    name: Build Windows x64 (Setup.exe & Portable.zip)
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup .NET 8 SDK
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "8.0.x"
+
+      - name: Resolve Version
+        id: ver
+        shell: pwsh
+        run: |
+          $v = "${{ inputs.version }}"
+          if ([string]::IsNullOrWhiteSpace($v)) { $v = "1.0.4" }
+          "version=$v" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+
+      - name: Run Windows xUnit Tests
+        run: dotnet test windows/Tests/CCMonitor.Tests.csproj -c Release --verbosity normal
+
+      - name: Package Windows x64 Setup & Portable
+        shell: pwsh
+        run: .\windows\build-windows.ps1 -Version "${{ steps.ver.outputs.version }}" -OutDir .\dist
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-windows
+          path: ./dist/*
+
   publish-release:
     name: Publish GitHub Release
-    needs: [build-macos]
+    needs: [build-macos, build-windows]
     if: ${{ inputs.publish_release == true }}
     runs-on: ubuntu-latest
     steps:
@@ -79,8 +110,8 @@ jobs:
             echo "|---|---|---|"
             echo "| **macOS Installer** | \`CCMonitor-v${{ inputs.version }}-macOS-Universal.dmg\` | macOS 14 Sonoma / 15 Sequoia / 26 Tahoe (Apple Silicon & Intel Universal) |"
             echo "| **macOS Portable** | \`CCMonitor-v${{ inputs.version }}-macOS-Universal.zip\` | macOS 14 / 15 / 26+ (Native Liquid Glass on macOS 26) |"
-            echo ""
-            echo "> Windows x64 version is currently under active development and coming soon."
+            echo "| **Windows Installer** | \`CCMonitor-v${{ inputs.version }}-Windows-x64-Setup.exe\` | Windows 10 / 11 (x64, Inno Setup wizard) |"
+            echo "| **Windows Portable** | \`CCMonitor-v${{ inputs.version }}-Windows-x64-Portable.zip\` | Windows 10 / 11 (x64, single-file self-contained) |"
             echo ""
             echo "### 🔐 SHA-256 Checksums"
             echo "\`\`\`text"
@@ -96,5 +127,6 @@ jobs:
           generate_release_notes: true
           files: |
             ./artifacts/*.dmg
+            ./artifacts/*.exe
             ./artifacts/*.zip
             ./artifacts/*.sha256

@@ -14,7 +14,7 @@
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-10b981.svg)](LICENSE)
 [![macOS](https://img.shields.io/badge/macOS-14%20%7C%2015%20%7C%2026%20Liquid%20Glass-0ea5e9.svg)](#download)
-[![Windows](https://img.shields.io/badge/Windows-%E6%95%AC%E8%AF%B7%E6%9C%9F%E5%BE%85%20%7C%20Coming%20Soon-94a3b8.svg)](#download)
+[![Windows](https://img.shields.io/badge/Windows-10%20%7C%2011%20x64-2563eb.svg)](#download)
 [![Privacy](https://img.shields.io/badge/Telemetry-Zero%20Tracking-22c55e.svg)](#privacy)
 [![Release](https://img.shields.io/badge/Releases-Download%20Installers-f59e0b.svg)](../../releases/latest)
 
@@ -51,7 +51,8 @@
 |---|---|---|---|
 | **macOS 推荐安装版** | `CCMonitor-v*-macOS-Universal.dmg` | Apple Silicon (`M1–M4`) & Intel 通用<br>支持 **macOS 14 / 15 / 26+** | 双击打开 `.dmg`，将 `CCMonitor.app` 拖入 `Applications` 即可 |
 | **macOS 便携归档版** | `CCMonitor-v*-macOS-Universal.zip` | 同上（macOS 26 自动启用原生 **Apple Liquid Glass** 液态玻璃） | 解压后将 `CCMonitor.app` 拖入应用程序目录运行 |
-| **Windows (x64)** | *开发中，敬请期待* | Windows 10 / 11 (64 位) | 正在打磨适配中，后续版本发布 |
+| **Windows 推荐安装版** | `CCMonitor-v*-Windows-x64-Setup.exe` | Windows 10 / 11（64 位，.NET 8 WPF 原生单文件） | 运行安装向导（支持桌面快捷方式与开机托盘自启） |
+| **Windows 绿色便携版** | `CCMonitor-v*-Windows-x64-Portable.zip` | Windows 10 / 11（64 位，免安装单文件） | 解压后直接运行 `CCMonitor.exe` |
 
 > [!TIP]
 > **macOS 首次打开提示说明**：开源版本采用本地签名，首次打开若遇到 macOS Gatekeeper 提示「无法验证开发者」，在终端执行一行命令即可放行：
@@ -167,8 +168,14 @@ bash ./tests/scripts-test.sh
 bash ./scripts/package-dmg.sh ./dist
 ```
 
-### Windows
-*敬请期待——原生 Windows 10/11 客户端正在进一步打磨与测试中，将在后续版本上线。*
+### Windows（C# / .NET 8 WPF）
+```powershell
+# 运行 Windows xUnit 单元测试
+dotnet test .\windows\Tests\CCMonitor.Tests.csproj -c Release
+
+# 编译单文件原生程序 CCMonitor.exe，并打包 Portable.zip（安装 Inno Setup 6 时自动产出 Setup.exe）
+.\windows\build-windows.ps1
+```
 
 ---
 

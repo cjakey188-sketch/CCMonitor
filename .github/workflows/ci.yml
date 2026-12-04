@@ -43,4 +43,28 @@ jobs:
           name: macos-installers
           path: ./dist/*
 
-  # Windows verification job will be re-enabled once the Windows client is ready.
+  verify-windows:
+    name: Windows x64 Tests & Build
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup .NET 8 SDK
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "8.0.x"
+
+      - name: Build Windows Release
+        run: dotnet build windows/ClaudeCodeMonitor.csproj -c Release --no-incremental
+
+      - name: Run Windows xUnit tests
+        run: dotnet test windows/Tests/CCMonitor.Tests.csproj -c Release --verbosity normal
+
+      - name: Package Windows x64 Portable & Setup.exe
+        shell: pwsh
+        run: .\windows\build-windows.ps1 -Version "0.0.0-ci" -OutDir .\dist
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows-installers
+          path: ./dist/*

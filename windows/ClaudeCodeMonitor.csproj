@@ -1,0 +1,40 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net8.0-windows</TargetFramework>
+    <EnableWindowsTargeting>true</EnableWindowsTargeting>
+    <UseWPF>true</UseWPF>
+    <UseWindowsForms>true</UseWindowsForms>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <AssemblyName>CCMonitor</AssemblyName>
+    <RootNamespace>ClaudeCodeMonitor</RootNamespace>
+    <Product>CCMonitor</Product>
+    <Description>CCMonitor — Claude Code CLI Environment Security &amp; Anti-Leak Monitor</Description>
+    <Version>1.0.4</Version>
+    <ApplicationIcon>Assets\app.ico</ApplicationIcon>
+    <IncludeNativeLibrariesForSelfExtract>true</IncludeNativeLibrariesForSelfExtract>
+    <EnableCompressionInSingleFile>true</EnableCompressionInSingleFile>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Compile Remove="SetupWizard\**" />
+    <Page Remove="SetupWizard\**" />
+    <EmbeddedResource Remove="SetupWizard\**" />
+    <None Remove="SetupWizard\**" />
+    <Compile Remove="Tests\**" />
+    <Page Remove="Tests\**" />
+    <EmbeddedResource Remove="Tests\**" />
+    <None Remove="Tests\**" />
+    <Resource Include="Assets\app.ico" />
+    <EmbeddedResource Include="..\scripts\china-domains.json" LogicalName="china-domains.json" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <AssemblyAttribute Include="System.Runtime.CompilerServices.InternalsVisibleTo">
+      <_Parameter1>CCMonitor.Tests</_Parameter1>
+    </AssemblyAttribute>
+  </ItemGroup>
+
+</Project>
